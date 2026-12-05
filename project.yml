@@ -1,0 +1,38 @@
+name: FitTok
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  SocketIO:
+    url: https://github.com/socketio/socket.io-client-swift.git
+    exactVersion: 16.1.1
+  TwilioVideo:
+    url: https://github.com/twilio/twilio-video-ios.git
+    exactVersion: 5.11.3
+targets:
+  FitTok:
+    type: application
+    platform: iOS
+    sources: Sources
+    dependencies:
+      - package: SocketIO
+        product: SocketIO
+      - package: TwilioVideo
+        product: TwilioVideo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.fittok.mobile.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: FitTok
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: "$(FITTOK_APNS_ENTITLEMENTS)"
+        INFOPLIST_FILE: Support/Info.plist
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: FitTok uses your location to measure run distance.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: FitTok uses your microphone during calls and voice messages.
+        INFOPLIST_KEY_NSCameraUsageDescription: FitTok uses the camera to count exercise repetitions and share your video during calls.
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NSMotionUsageDescription: FitTok uses motion to count steps during runs.
+        SWIFT_VERSION: "5.0"
