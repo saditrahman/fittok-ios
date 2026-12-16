@@ -22,6 +22,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
     private var previous: CLLocation?
+    var maximumSpeed = 12.0
 
     override init() {
         super.init()
@@ -37,6 +38,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func start() {
+        guard started == nil else { return }
         let date = Date()
         started = date
         lastStart = date
@@ -87,8 +89,10 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func startLocationUpdates() {
         #if !targetEnvironment(simulator)
-        location.allowsBackgroundLocationUpdates = true
-        location.showsBackgroundLocationIndicator = true
+        if (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true {
+            location.allowsBackgroundLocationUpdates = true
+            location.showsBackgroundLocationIndicator = true
+        }
         #endif
         location.pausesLocationUpdatesAutomatically = false
         location.startUpdatingLocation()
@@ -112,7 +116,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
                 guard interval > 0 else { continue }
                 let distance = point.distance(from: previous)
                 guard distance.isFinite else { continue }
-                if interval > 30 || distance > max(30, 12 * interval) {
+                if interval > 30 || distance > max(30, maximumSpeed * interval) {
                     startsSegment = true
                 } else {
                     guard distance >= 3 else { continue }
@@ -190,6 +194,10 @@ struct RunScreen: View {
                     }
                 }
                 if tracker.started != nil || pending != nil {
+                    let samples = pending?.route.samples ?? tracker.samples
+                    if !samples.isEmpty {
+                        RunRouteMap(samples: samples).frame(height: 190).allowsHitTesting(false)
+                    }
                     NavigationLink {
                         if let pending {
                             RunRouteMap(samples: pending.route.samples).navigationTitle("Run route")
@@ -279,7 +287,7 @@ struct GymInput: Encodable {
 struct GymScreen: View {
     let api: API
     @EnvironmentObject private var library: TrainingLibrary
-    @State private var exercise = "Squat"
+    @State private var exercise = PoseExercise.squats
     @State private var reps = 10
     @State private var sets: [GymInput.Exercise] = []
     @State private var started = Date()
@@ -298,7 +306,7 @@ struct GymScreen: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 NavigationLink {
-                    PoseScreen { exercise, count in sets.append(.init(exercise: exercise.rawValue, reps: count)) }
+                    PoseScreen(add: { exercise, count in sets.append(.init(exercise: exercise.rawValue, reps: count)) }, exercise: exercise)
                 } label: {
                     Label("Count reps with camera", systemImage: "camera.viewfinder")
                 }
@@ -308,12 +316,19 @@ struct GymScreen: View {
                     Label("Train together", systemImage: "person.2")
                 }
             }
-            Section("Manual exercise log") {
-                Picker("Exercise", selection: $exercise) {
-                    ForEach(["Squat", "Push-up", "Lunge", "Jumping jack"], id: \.self) { Text($0) }
+            Section {
+                NavigationLink { CardioScreen(api: api) } label: {
+                    Label("Cardio", systemImage: "figure.indoor.cycle")
                 }
-                Stepper("\(reps) reps", value: $reps, in: 1...250)
-                Button("Add set") { sets.append(.init(exercise: exercise, reps: reps)) }.disabled(busy)
+            }
+            Section("Exercise demo and manual log") {
+                Picker("Exercise", selection: $exercise) {
+                    ForEach(PoseExercise.allCases) { Text($0.rawValue).tag($0) }
+                }
+                ExerciseAnimation(exercise: exercise).frame(height: 145)
+                Text(exercise.cue).font(.footnote)
+                Stepper("\(reps) \(exercise.unit)", value: $reps, in: 1...250)
+                Button("Add set") { sets.append(.init(exercise: exercise.rawValue, reps: reps)) }.disabled(busy)
             }
             Section("Session") {
                 ForEach(sets.indices, id: \.self) { index in
@@ -345,5 +360,111 @@ struct GymScreen: View {
             started = Date()
             status = "Session saved."
         } catch { status = error.localizedDescription }
+    }
+}
+
+enum CardioMode: String, Codable, CaseIterable, Identifiable {
+    case treadmill, indoorBike, outdoorRide
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .treadmill: return "Treadmill"
+        case .indoorBike: return "Indoor bike"
+        case .outdoorRide: return "Outdoor ride"
+        }
+    }
+}
+
+struct CardioScreen: View {
+    let api: API
+    @EnvironmentObject private var library: TrainingLibrary
+    @StateObject private var tracker = RunTracker()
+    @State private var mode = CardioMode.treadmill
+    @State private var started: Date?
+    @State private var elapsed = 0
+    @State private var distance: Double?
+    @State private var sessionID = UUID()
+    @State private var saving = false
+    @State private var saved = false
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Picker("Activity", selection: $mode) {
+                ForEach(CardioMode.allCases) { Text($0.title).tag($0) }
+            }
+            .disabled(started != nil || elapsed > 0)
+            TimelineView(.periodic(from: .now, by: 1)) { time in
+                let seconds = started.map { Int(max(0, time.date.timeIntervalSince($0))) } ?? elapsed
+                LabeledContent("Time", value: Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
+            }
+            if mode == .outdoorRide {
+                LabeledContent("GPS distance", value: (tracker.metres / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
+                if tracker.samples.isEmpty && started != nil { Text("Waiting for a GPS fix…") }
+                if !tracker.samples.isEmpty { RunRouteMap(samples: tracker.samples).frame(height: 200) }
+            } else if elapsed > 0 {
+                TextField("Machine distance in km (optional)", value: $distance, format: .number)
+                    .keyboardType(.decimalPad).disabled(saving || saved)
+            }
+            if started != nil {
+                Button("Finish workout") { finish() }
+            } else if elapsed > 0 {
+                Button(saved ? "Saved" : saving ? "Saving…" : "Save workout") { Task { await save() } }
+                    .disabled(saved || saving || (distance.map { !$0.isFinite || $0 < 0 || $0 > 1000 } ?? false))
+                Button(saved ? "New workout" : "Reset", role: saved ? nil : .destructive) { reset() }
+                    .disabled(saving)
+            } else {
+                Button("Start workout") {
+                    tracker.maximumSpeed = 30
+                    started = .now
+                    if mode == .outdoorRide { tracker.start() }
+                }
+            }
+            if let message { Text(message) }
+        }
+        .navigationTitle("Cardio")
+        .onDisappear { if started != nil { finish() } }
+    }
+
+    private func finish() {
+        guard let started else { return }
+        elapsed = max(1, Int(Date.now.timeIntervalSince(started)))
+        self.started = nil
+        tracker.stop()
+        if mode == .outdoorRide, tracker.metres > 0 { distance = tracker.metres / 1000 }
+    }
+
+    private func reset() {
+        tracker.reset()
+        elapsed = 0
+        distance = nil
+        sessionID = UUID()
+        saved = false
+        message = nil
+    }
+
+    private func save() async {
+        struct Input: Encodable {
+            let cardioMode: CardioMode
+            let durationSeconds: Int
+            let distanceKm: Double?
+            let clientRunId: UUID
+        }
+        guard let account = library.scope, !saving, !saved else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let payload = try JSONEncoder().encode(Input(cardioMode: mode, durationSeconds: elapsed,
+                                                         distanceKm: distance, clientRunId: sessionID))
+            let workout: Workout = try await api.request("workouts/cardio-sessions", method: "POST", payload: payload)
+            guard account == library.scope else { return }
+            library.add(workout)
+            saved = true
+            message = "Workout saved."
+            if mode == .outdoorRide, !tracker.samples.isEmpty {
+                try library.saveRoute(RecordedRun(samples: tracker.samples, metres: tracker.metres, seconds: elapsed), for: workout)
+            }
+        } catch { message = saved ? "Workout saved. The route could not be stored." : error.localizedDescription }
     }
 }

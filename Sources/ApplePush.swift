@@ -6,6 +6,7 @@ import UserNotifications
 final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, ObservableObject {
     static let shared = ApplePush()
     @Published private(set) var message: String?
+    @Published private(set) var conversationID: String?
     private var api: API?
     private var token: String?
 
@@ -64,6 +65,17 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
             message = "Remote notifications are enabled on this iPhone."
         } catch { message = error.localizedDescription }
     }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse) async {
+        let data = response.notification.request.content.userInfo["fittok"] as? [String: Any]
+        guard data?["type"] as? String == "message",
+              let id = data?["conversationId"] as? String,
+              id.range(of: "^[a-f0-9]{24}$", options: .regularExpression) != nil else { return }
+        await MainActor.run { self.conversationID = id }
+    }
+
+    func consumeConversation() { conversationID = nil }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

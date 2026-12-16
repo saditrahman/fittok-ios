@@ -125,6 +125,7 @@ struct ChatThread: View {
     @State private var text = ""
     @State private var error: String?
     @State private var sending = false
+    @State private var lastSendAttempt: (text: String, id: String)?
     @State private var showGIFs = false
     @State private var recordingBusy = false
     @State private var recordingTask: Task<Void, Never>?
@@ -234,7 +235,11 @@ struct ChatThread: View {
         sending = true
         defer { sending = false }
         do {
-            let message: ChatMessage = try await api.request(endpoint, method: "POST", body: ["text": outgoing, "type": "text"])
+            let id = lastSendAttempt.flatMap { $0.text == outgoing ? $0.id : nil } ?? UUID().uuidString
+            lastSendAttempt = (outgoing, id)
+            let message: ChatMessage = try await api.request(endpoint, method: "POST",
+                body: ["text": outgoing, "clientMessageId": id])
+            lastSendAttempt = nil
             addMessage(message)
             if text == draft { text = "" }
             error = nil
@@ -276,7 +281,11 @@ struct CreateScreen: View {
     @State private var sound: SoundItem?
     @State private var selectingSound = false
     @State private var editedPreview: URL?
+    @State private var socialExport: URL?
     @State private var busy = false
+    @State private var uploadProgress: Double?
+    @State private var uploadID = UUID()
+    @State private var uploadTask: Task<Void, Never>?
     @State private var status: String?
 
     var body: some View {
@@ -315,6 +324,11 @@ struct CreateScreen: View {
                 }
                 Button("Preview edited video") { Task { await previewEdits() } }.disabled(busy || movie == nil)
             }
+            Section("Share a copy") {
+                Button("Prepare watermarked video") { Task { await prepareSocialExport() } }
+                    .disabled(busy || movie == nil)
+                if let socialExport { ShareLink(item: socialExport) { Label("Share FitTok video", systemImage: "square.and.arrow.up") } }
+            }
             Section("Post styling") {
                 TextField("Overlay text", text: $overlayText)
                 TextField("Sticker", text: $sticker)
@@ -325,9 +339,13 @@ struct CreateScreen: View {
                     ForEach(["none", "vivid", "warm", "mono"], id: \.self) { Text($0.capitalized) }
                 }
             }
-            Button(busy ? "Uploading…" : "Upload video") { Task { await upload() } }
+            Button(busy ? "Working…" : "Upload video") { uploadTask = Task { await upload() } }
                 .disabled(busy || movie == nil || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                           title.count > 100 || start < 0 || (end != 0 && end <= start))
+            if let uploadProgress {
+                ProgressView(uploadProgress < 1 ? "Uploading video" : "Publishing video", value: uploadProgress)
+                if uploadProgress < 1 { Button("Cancel upload") { uploadTask?.cancel() } }
+            }
             if let status { Text(status).font(.subheadline) }
         }
         .scrollContentBackground(.hidden)
@@ -366,6 +384,9 @@ struct CreateScreen: View {
                 }
                 if let movie { try? FileManager.default.removeItem(at: movie.url) }
                 movie = incoming
+                uploadID = UUID()
+                if let socialExport { try? FileManager.default.removeItem(at: socialExport) }
+                socialExport = nil
                 if let editedPreview { try? FileManager.default.removeItem(at: editedPreview) }
                 editedPreview = nil
                 status = incoming == nil ? "Could not import this video." : nil
@@ -374,11 +395,26 @@ struct CreateScreen: View {
         }
     }
 
-    private func export(_ movie: SelectedMovie) async throws -> URL {
+    private func prepareSocialExport() async {
+        guard let movie, !busy else { return }
+        busy = true
+        status = "Preparing share copy…"
+        defer { busy = false }
+        do {
+            let profile: Authentication = try await api.request("auth/me")
+            let handle = profile.user?.username.map { " · @\($0)" } ?? ""
+            if let socialExport { try? FileManager.default.removeItem(at: socialExport) }
+            socialExport = nil
+            socialExport = try await export(movie, watermark: "FitTok" + handle)
+            status = "Share copy ready."
+        } catch { status = error.localizedDescription }
+    }
+
+    private func export(_ movie: SelectedMovie, watermark: String? = nil) async throws -> URL {
         let scoped = audioFile?.startAccessingSecurityScopedResource() ?? false
         defer { if scoped { audioFile?.stopAccessingSecurityScopedResource() } }
         return try await VideoEdits(start: start, end: end, speed: speed, rotation: rotation,
-            muted: muted, replacementAudio: audioFile ?? sound?.audioUrl).export(movie.url)
+            muted: muted, replacementAudio: audioFile ?? sound?.audioUrl).export(movie.url, watermark: watermark)
     }
 
     private func previewEdits() async {
@@ -396,19 +432,24 @@ struct CreateScreen: View {
     private func upload() async {
         guard let movie, !busy else { return }
         busy = true
-        defer { busy = false }
+        defer { busy = false; uploadProgress = nil; uploadTask = nil }
         do {
             status = "Exporting edited video…"
             let file = try await export(movie)
             defer { try? FileManager.default.removeItem(at: file) }
-            status = "Uploading…"
+            try Task.checkCancellation()
+            uploadProgress = 0
+            status = nil
             let _: Video = try await api.upload(file, fields: [
-                "title": title, "description": description, "visibility": isPrivate ? "private" : "public",
+                "clientUploadId": uploadID.uuidString, "title": title, "description": description, "visibility": isPrivate ? "private" : "public",
                 "overlayText": overlayText, "sticker": sticker, "filter": filter,
                 "textPosition": textPosition, "soundId": sound?.id ?? "", "soundTitle": sound?.title ?? ""
-            ])
+            ], progress: { progress in
+                Task { @MainActor in if uploadProgress != nil { uploadProgress = progress } }
+            })
             try? FileManager.default.removeItem(at: movie.url)
             self.movie = nil
+            uploadID = UUID()
             selection = nil
             title = ""
             description = ""
@@ -422,12 +463,12 @@ struct CreateScreen: View {
             if let editedPreview { try? FileManager.default.removeItem(at: editedPreview) }
             editedPreview = nil
             status = "Video uploaded."
-        } catch { status = error.localizedDescription }
+        } catch { status = Task.isCancelled ? "Upload cancelled. Your edits are still here." : error.localizedDescription }
     }
 }
 
 extension API {
-    func upload(_ movie: URL, fields: [String: String]) async throws -> Video {
+    func upload(_ movie: URL, fields: [String: String], progress: (@Sendable (Double) -> Void)? = nil) async throws -> Video {
         let size = try movie.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0, size <= 100 * 1024 * 1024 else {
             throw APIError(message: "Choose a video under 100 MB.")
@@ -435,7 +476,7 @@ extension API {
         let mp4 = movie.pathExtension == "mp4"
         return try await uploadFile("videos/upload", field: "video", filename: mp4 ? "fittok.mp4" : "fittok.mov",
                                     mime: mp4 ? "video/mp4" : "video/quicktime",
-                                    file: Data(contentsOf: movie, options: .mappedIfSafe), fields: fields)
+                                    file: Data(contentsOf: movie, options: .mappedIfSafe), fields: fields, progress: progress)
     }
 }
 

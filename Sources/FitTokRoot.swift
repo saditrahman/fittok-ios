@@ -120,6 +120,9 @@ struct FitTokRoot: View {
             ForEach(primaryTabs) { tab in
                 NavigationStack(path: path(for: tab)) {
                     screen(tab)
+                        .navigationDestination(for: Conversation.self) { item in
+                            if session.token != nil { ChatThread(api: session.api, conversation: item) }
+                        }
                         .navigationDestination(for: Destination.self) { destination in
                             screen(destination)
                         }
@@ -145,6 +148,17 @@ struct FitTokRoot: View {
         .environmentObject(training)
         .onChange(of: session.trainingAccountID, initial: true) { _, account in
             training.configure(scope: account)
+        }
+        .task(id: push.conversationID) {
+            guard let id = push.conversationID, let token = session.token else { return }
+            defer { if push.conversationID == id { push.consumeConversation() } }
+            guard let conversations: [Conversation] = try? await session.api.request("messages/conversations"),
+                  token == session.token, !Task.isCancelled,
+                  let conversation = conversations.first(where: { $0.id == id }) else { return }
+            var chatPath = NavigationPath()
+            chatPath.append(conversation)
+            paths[.chat] = chatPath
+            selected = .chat
         }
         .task(id: session.token) {
             live.connect(session.token)

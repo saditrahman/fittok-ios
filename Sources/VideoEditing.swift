@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 struct VideoEdits {
     let start: Double
@@ -10,7 +11,7 @@ struct VideoEdits {
     let muted: Bool
     let replacementAudio: URL?
 
-    func export(_ source: URL) async throws -> URL {
+    func export(_ source: URL, watermark: String? = nil) async throws -> URL {
         let asset = AVURLAsset(url: source)
         guard let original = try await asset.loadTracks(withMediaType: .video).first else {
             throw APIError(message: "This file has no video track.")
@@ -56,6 +57,41 @@ struct VideoEdits {
         }
         guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPreset1280x720) else {
             throw APIError(message: "Could not export the edited video.")
+        }
+        if let watermark {
+            let renderSize = CGSize(width: floor(rotated.width / 2) * 2, height: floor(rotated.height / 2) * 2)
+            let preview = AVMutableVideoComposition()
+            preview.renderSize = renderSize
+            let nominalFPS = try await original.load(.nominalFrameRate)
+            let fps = nominalFPS.isFinite ? Int32(min(60, max(24, nominalFPS))) : 30
+            preview.frameDuration = CMTime(value: 1, timescale: fps)
+            let instruction = AVMutableVideoCompositionInstruction()
+            instruction.timeRange = CMTimeRange(start: .zero, duration: outputLength)
+            let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: video)
+            layer.setTransform(video.preferredTransform, at: .zero)
+            instruction.layerInstructions = [layer]
+            preview.instructions = [instruction]
+            video.preferredTransform = .identity
+
+            let size = min(renderSize.width, renderSize.height)
+            let canvas = CALayer()
+            canvas.frame = CGRect(origin: .zero, size: renderSize)
+            let videoLayer = CALayer()
+            videoLayer.frame = canvas.bounds
+            canvas.addSublayer(videoLayer)
+            let label = CATextLayer()
+            label.string = "  " + watermark
+            label.fontSize = max(16, size * 0.034)
+            label.foregroundColor = CGColor(gray: 1, alpha: 1)
+            label.backgroundColor = CGColor(gray: 0, alpha: 0.72)
+            label.cornerRadius = size * 0.012
+            label.contentsScale = 2
+            label.truncationMode = .end
+            label.frame = CGRect(x: size * 0.07, y: renderSize.height - size * 0.17,
+                                 width: min(renderSize.width * 0.8, size * 0.52), height: size * 0.065)
+            canvas.addSublayer(label)
+            preview.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: canvas)
+            exporter.videoComposition = preview
         }
         let result = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
         exporter.shouldOptimizeForNetworkUse = true

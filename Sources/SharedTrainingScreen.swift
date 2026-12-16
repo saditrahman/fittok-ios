@@ -59,7 +59,7 @@ struct SharedTrainingScreen: View {
     @EnvironmentObject private var library: TrainingLibrary
     @StateObject private var tracker = RunTracker()
     @State private var start = Date()
-    @State private var exercise = "Squats"
+    @State private var exercise = PoseExercise.squats
     @State private var exercises: [String: Int] = [:]
     @State private var final: TrainingMetrics?
     @State private var saving = false
@@ -94,11 +94,13 @@ struct SharedTrainingScreen: View {
                             }
                         } else {
                             Picker("Exercise", selection: $exercise) {
-                                ForEach(["Squats", "Lunges", "Shoulder press", "Push-ups"], id: \.self) { Text($0) }
+                                ForEach(PoseExercise.strength) { Text($0.rawValue).tag($0) }
                             }
-                            Stepper("\(exercises[exercise, default: 0]) reps", value: Binding(
-                                get: { exercises[exercise, default: 0] },
-                                set: { exercises[exercise] = $0 }
+                            ExerciseAnimation(exercise: exercise).frame(height: 110)
+                            Text(exercise.cue).font(.footnote)
+                            Stepper("\(exercises[exercise.rawValue, default: 0]) reps", value: Binding(
+                                get: { exercises[exercise.rawValue, default: 0] },
+                                set: { exercises[exercise.rawValue] = $0 }
                             ), in: 0...1000)
                         }
                         TimelineView(.periodic(from: .now, by: 1)) { _ in statsCard("Your stats", metrics: metrics) }

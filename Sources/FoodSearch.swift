@@ -26,6 +26,7 @@ struct FoodSearchScreen: View {
     let meal: String
     let onSaved: () -> Void
     @State private var query = ""
+    @State private var catalogue = "all"
     @State private var results: [SearchFood] = []
     @State private var loading = false
     @State private var saving = false
@@ -33,17 +34,36 @@ struct FoodSearchScreen: View {
 
     var body: some View {
         List {
+            Picker("Catalogue", selection: $catalogue) {
+                Text("All foods").tag("all")
+                Text("AU restaurants").tag("restaurant")
+                Text("AU retail").tag("retail")
+            }
+            .disabled(loading || saving)
+            .onChange(of: catalogue) { _, _ in
+                results = []
+                error = nil
+                Task { await search() }
+            }
             if loading || saving { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
             ForEach(Array(results.enumerated()), id: \.offset) { _, food in
                 Button {
                     Task { await add(food) }
                 } label: {
-                    VStack(alignment: .leading) {
+                    HStack(spacing: 12) {
+                        if let image = URL.fitTokMedia(food.imageUrl) {
+                            AsyncImage(url: image) { thumbnail in
+                                thumbnail.resizable().scaledToFill()
+                            } placeholder: { Color.secondary.opacity(0.12) }
+                            .frame(width: 60, height: 60).clipped()
+                        }
+                        VStack(alignment: .leading) {
                         Text(food.name).font(.headline)
                         if let brand = food.brand, !brand.isEmpty { Text(brand).font(.caption) }
                         Text("\(food.calories.formatted(.number.precision(.fractionLength(0)))) kcal per serving")
                             .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .disabled(saving)
@@ -61,8 +81,10 @@ struct FoodSearchScreen: View {
         error = nil
         defer { loading = false }
         do {
-            let response: FoodSearchResult = try await api.request("calories/food-search",
-                query: [URLQueryItem(name: "q", value: text)])
+            let options = [URLQueryItem(name: "q", value: text)]
+            let response: FoodSearchResult = try await api.request(
+                catalogue == "all" ? "calories/food-search" : "calories/au-catalogue",
+                query: catalogue == "all" ? options : options + [.init(name: "kind", value: catalogue)])
             results = response.foods
             if results.isEmpty { error = "No foods found." }
         } catch { self.error = error.localizedDescription }

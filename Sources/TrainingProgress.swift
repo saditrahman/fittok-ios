@@ -79,9 +79,11 @@ struct TrainingProgressScreen: View {
                     .foregroundStyle(by: .value("Activity", "Run"))
                 BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.strengthMinutes))
                     .foregroundStyle(by: .value("Activity", "Strength"))
+                BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.cardioMinutes))
+                    .foregroundStyle(by: .value("Activity", "Cardio"))
             }
         }
-        .chartForegroundStyleScale(["Run": FitPalette.ink, "Strength": FitPalette.lime])
+        .chartForegroundStyleScale(["Run": FitPalette.ink, "Strength": FitPalette.lime, "Cardio": Color.teal])
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { AxisValueLabel(format: .dateTime.weekday(.narrow)) }
         }
@@ -103,14 +105,14 @@ struct TrainingActivityRow: View {
                 .background(workout.sport == .run ? FitPalette.mint : FitPalette.lime.opacity(0.40), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(workout.sport.title).font(.headline)
+                Text((workout.cardioMode?.title ?? workout.sport.title)).font(.headline)
                 if let date = workout.activityDate {
                     Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                         .font(.caption).foregroundStyle(FitPalette.muted)
                 }
             }
             Spacer()
-            if workout.sport == .run, workout.distance > 0 {
+            if (workout.sport == .run || workout.cardioMode != nil), workout.distance > 0 {
                 Text(workout.distance.formatted(.number.precision(.fractionLength(2))) + " km").font(.subheadline.weight(.medium))
             } else if workout.repetitions > 0 {
                 Text("\(workout.repetitions) reps").font(.subheadline.weight(.medium))

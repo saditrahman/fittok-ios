@@ -40,6 +40,7 @@ struct Video: Decodable, Identifiable {
     let title: String?
     let description: String?
     let videoUrl: String?
+    let visibility: String?
     let photos: [PostPhoto]?
     let editor: PostStyle?
     let thumbnail: String?
@@ -98,9 +99,10 @@ struct Workout: Codable, Identifiable {
     let steps: Int?
     let createdAt: String?
     let recordedAt: String?
+    let cardioMode: CardioMode?
 
     var id: String { _id }
-    var sport: TrainingSport { type == "jog" ? .run : .strength }
+    var sport: TrainingSport { type == "cardio" ? .cardio : (type == "jog" ? .run : .strength) }
     var activityDate: Date? {
         guard let createdAt = recordedAt ?? createdAt else { return nil }
         return (try? Date(createdAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
@@ -145,9 +147,10 @@ struct API {
     }
 
     func request<Response: Decodable>(
-        _ path: String, method: String, payload: Data?, contentType: String = "application/json", query: [URLQueryItem] = []
+        _ path: String, method: String, payload: Data?, contentType: String = "application/json", query: [URLQueryItem] = [],
+        progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Response {
-        let data = try await responseData(path, method: method, payload: payload, contentType: contentType, query: query)
+        let data = try await responseData(path, method: method, payload: payload, contentType: contentType, query: query, progress: progress)
         do { return try JSONDecoder().decode(Response.self, from: data) }
         catch is DecodingError { throw APIError(message: "FitTok sent an unexpected response. Please try again.") }
     }
@@ -160,7 +163,8 @@ struct API {
     }
 
     private func responseData(_ path: String, method: String, payload: Data?,
-                              contentType: String, query: [URLQueryItem]) async throws -> Data {
+                              contentType: String, query: [URLQueryItem],
+                              progress: (@Sendable (Double) -> Void)? = nil) async throws -> Data {
         let endpoint = base.appendingPathComponent(path)
         let url = query.isEmpty ? endpoint : endpoint.appending(queryItems: query)
         var request = URLRequest(url: url)
@@ -176,7 +180,13 @@ struct API {
         }
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            if let progress, let payload {
+                request.httpBody = nil
+                (data, response) = try await URLSession.shared.upload(for: request, from: payload,
+                    delegate: UploadProgressDelegate(progress: progress))
+            } else {
+                (data, response) = try await URLSession.shared.data(for: request)
+            }
         } catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost:
@@ -210,4 +220,19 @@ struct NewFood: Encodable {
     let servingSize: Int
     let servingUnit: String
     let servings = 1
+}
+
+
+private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate {
+    let progress: @Sendable (Double) -> Void
+
+    init(progress: @escaping @Sendable (Double) -> Void) {
+        self.progress = progress
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        progress(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
+    }
 }
