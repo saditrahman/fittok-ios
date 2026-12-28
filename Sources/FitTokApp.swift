@@ -21,9 +21,13 @@ struct FitTokApp: App {
             let preview = TrainingPreview.make(String(demo.dropFirst("--training-preview=".count)))
             TrainingWorkoutScreen(api: API(token: nil), mode: preview.draft.mode, preview: preview)
                 .environmentObject(LiveSessions()).environmentObject(TrainingLibrary())
-        } else { FitTokRoot(session: session).background(FitTokLockWindow(session: session)) }
+        } else {
+            FitTokRoot(session: session)
+                .background(FitTokLockWindow(session: session).allowsHitTesting(false))
+        }
         #else
-        FitTokRoot(session: session).background(FitTokLockWindow(session: session))
+        FitTokRoot(session: session)
+            .background(FitTokLockWindow(session: session).allowsHitTesting(false))
         #endif
     }
 }
