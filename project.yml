@@ -19,7 +19,6 @@ targets:
         product: SocketIO
       - package: TwilioVideo
         product: TwilioVideo
-      - target: SleepWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.fittok.mobile.ios

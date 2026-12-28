@@ -43,7 +43,6 @@
 		C88B71D0706E5914F1A353A2 /* AdvancedPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0DE89422618D847A344294A /* AdvancedPose.swift */; };
 		D36F67551873B619078A32C2 /* TwilioVideo in Frameworks */ = {isa = PBXBuildFile; productRef = 156F51E09368332750D6094A /* TwilioVideo */; };
 		D4046059C1230B7C9009D0A0 /* FitTokApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F9BE1ECE8358CCDB682ABC /* FitTokApp.swift */; };
-		E29FE5B4AB062006989CBC3D /* SleepWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E48F57BFBB42E249AC4AD87B /* TrainingPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F7688E650CD26E34E58C0FC /* TrainingPlanner.swift */; };
 		E7AD202652EDD4FDD51C3A78 /* MoreFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079079B11F03689EC13CAE47 /* MoreFeatures.swift */; };
 		EBADA9D93761CEE1519D491B /* FoodBarcode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96ECD055B2C8F0254A3389E /* FoodBarcode.swift */; };
@@ -53,30 +52,6 @@
 		FBF2D35BDFA2F38050AA4DE8 /* PostDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43B43D67CEDFF0DCE4AA669F /* PostDetail.swift */; };
 		FDCB0DD008C4CA633A0F7400 /* LiveSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADACB6D34C06C66F129B164F /* LiveSessions.swift */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXContainerItemProxy section */
-		4901F5B10712FE106DA3BA77 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = B43FD4910FA0F629EF288768 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 3964E47D3BE8F7405BD8282B;
-			remoteInfo = SleepWidgets;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		EFEC69AF2DA99005390F6E7C /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				E29FE5B4AB062006989CBC3D /* SleepWidgets.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		079079B11F03689EC13CAE47 /* MoreFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreFeatures.swift; sourceTree = "<group>"; };
@@ -239,12 +214,10 @@
 				A1EB15DC713BF4A1B9216DF6 /* Sources */,
 				A15745CF51B240A170758C8D /* Resources */,
 				2E341CCDABECF2B5D34A79FB /* Frameworks */,
-				EFEC69AF2DA99005390F6E7C /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				8F06AB49FE652ACB1F9BF730 /* PBXTargetDependency */,
 			);
 			name = FitTok;
 			packageProductDependencies = (
@@ -358,14 +331,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		8F06AB49FE652ACB1F9BF730 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 3964E47D3BE8F7405BD8282B /* SleepWidgets */;
-			targetProxy = 4901F5B10712FE106DA3BA77 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		06FDA16A12DB7F7D0F78AEE6 /* Release */ = {
