@@ -489,6 +489,7 @@ struct FeedScreen: View {
                         Label("Search", systemImage: "magnifyingglass").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                 }
                 .padding(.top, 6)
                 if error != nil || posts.isEmpty {
@@ -546,6 +547,7 @@ struct FeedScreen: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FitPalette.line))
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
             }
         }
     }
@@ -562,10 +564,7 @@ struct FeedScreen: View {
                 }
                 .buttonStyle(.plain)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { trainingActions }
-                VStack(alignment: .leading, spacing: 8) { trainingActions }
-            }
+            HStack(spacing: 8) { trainingActions }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -576,6 +575,7 @@ struct FeedScreen: View {
                 .font(.system(size: 119, weight: .light))
                 .foregroundStyle(.white.opacity(0.085))
                 .offset(x: 14, y: 14)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
         .clipShape(.rect(cornerRadius: 23))
