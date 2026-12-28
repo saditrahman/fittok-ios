@@ -409,7 +409,7 @@ struct FeedScreen: View {
     @State private var loading = true
     @State private var loadID = UUID()
     @State private var viewer: User?
-    @State private var localRoute: LocalRoute?
+    @State private var presentedRoute: LocalRoute?
     @StateObject private var localRunTracker = RunTracker()
 
     private enum LocalRoute: Hashable, Identifiable {
@@ -485,7 +485,7 @@ struct FeedScreen: View {
                 HStack {
                     Text("For you").font(.system(.title, weight: .bold))
                     Spacer()
-                    Button { localRoute = .search } label: {
+                    Button { presentedRoute = .search } label: {
                         Label("Search", systemImage: "magnifyingglass").font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.plain)
@@ -524,28 +524,9 @@ struct FeedScreen: View {
         .task(id: revision) { await load() }
         .task(id: api.token) { await loadViewer() }
         .refreshable { await load() }
-        .navigationDestination(item: $localRoute) { route in
-            switch route {
-            case .search:
-                VideoSearchScreen(api: api)
-            case .training:
-                TrainingProgressScreen(api: api)
-            case .run:
-                RunScreen(api: api, tracker: localRunTracker)
-            case .gym:
-                GymScreen(api: api)
-            case .sleep:
-                if let account = api.accountID, !account.isEmpty {
-                    SleepTrackerScreen(account: account)
-                } else {
-                    Text("Sign in to use Sleep tracker")
-                }
-            case .recipes:
-                RecipesScreen(api: api, feedChanged: {})
-            case .workouts:
-                WorkoutScreen(api: api)
-            case .notifications:
-                NotificationsScreen(api: api)
+        .sheet(item: $presentedRoute) { route in
+            NavigationStack {
+                routeScreen(route)
             }
         }
     }
@@ -555,7 +536,7 @@ struct FeedScreen: View {
             ? [.recipes] : [.sleep, .recipes, .workouts, .notifications]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
             ForEach(destinations) { destination in
-                Button { localRoute = LocalRoute(rawValue: destination) } label: {
+                Button { presentedRoute = LocalRoute(rawValue: destination) } label: {
                     Label(destination.rawValue, systemImage: destination.icon)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.ink)
@@ -574,7 +555,7 @@ struct FeedScreen: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Train today").font(.system(.title2, weight: .bold))
                 Spacer(minLength: 5)
-                Button { localRoute = .training } label: {
+                Button { presentedRoute = .training } label: {
                     Label("Progress", systemImage: "chart.bar.xaxis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.lime)
@@ -601,16 +582,41 @@ struct FeedScreen: View {
     }
 
     @ViewBuilder private var trainingActions: some View {
-        Button("Track a run", systemImage: "figure.run") { localRoute = .run }
+        Button("Track a run", systemImage: "figure.run") { presentedRoute = .run }
             .font(.subheadline.weight(.bold))
             .padding(.vertical, 9).padding(.horizontal, 12)
             .foregroundStyle(FitPalette.ink)
             .background(FitPalette.lime, in: Capsule())
-        Button("Open eGYM", systemImage: "figure.strengthtraining.traditional") { localRoute = .gym }
+        Button("Open eGYM", systemImage: "figure.strengthtraining.traditional") { presentedRoute = .gym }
             .font(.subheadline.weight(.semibold))
             .padding(.vertical, 9).padding(.horizontal, 12)
             .foregroundStyle(.white)
             .background(.white.opacity(0.13), in: Capsule())
+    }
+
+    @ViewBuilder private func routeScreen(_ route: LocalRoute) -> some View {
+        switch route {
+        case .search:
+            VideoSearchScreen(api: api)
+        case .training:
+            TrainingProgressScreen(api: api)
+        case .run:
+            RunScreen(api: api, tracker: localRunTracker)
+        case .gym:
+            GymScreen(api: api)
+        case .sleep:
+            if let account = api.accountID, !account.isEmpty {
+                SleepTrackerScreen(account: account)
+            } else {
+                Text("Sign in to use Sleep tracker")
+            }
+        case .recipes:
+            RecipesScreen(api: api, feedChanged: {})
+        case .workouts:
+            WorkoutScreen(api: api)
+        case .notifications:
+            NotificationsScreen(api: api)
+        }
     }
 
     private func load() async {
