@@ -508,25 +508,28 @@ struct RemoteList<Item: Identifiable, Row: View>: View {
 
 struct MoreScreen: View {
     let api: API
-    let openProfile: () -> Void
-    let openRun: () -> Void
-    let openGym: () -> Void
-    let openTraining: () -> Void
-    let openSleep: () -> Void
+    @ObservedObject var session: Session
     let recipesChanged: () -> Void
+    @State private var viewer: User?
+    @StateObject private var runTracker = RunTracker()
 
     var body: some View {
         List {
             Section {
-                Button(action: openProfile) {
+                NavigationLink {
+                    ProfileScreen(session: session)
+                } label: {
                     HStack(spacing: 13) {
-                        Image(systemName: "person.crop.circle")
-                            .font(.title2)
-                            .frame(width: 44, height: 44)
-                            .background(FitPalette.lime, in: Circle())
-                            .foregroundStyle(FitPalette.ink)
+                        AsyncImage(url: viewer?.avatar) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                            else { Image(systemName: "person.crop.circle").resizable().scaledToFit().padding(8) }
+                        }
+                        .frame(width: 44, height: 44)
+                        .background(FitPalette.lime, in: Circle())
+                        .foregroundStyle(FitPalette.ink)
+                        .clipShape(Circle())
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(api.token == nil ? "Sign in to FitTok" : "Your profile")
+                            Text(api.token == nil ? "Sign in to FitTok" : (viewer?.displayName ?? viewer?.username ?? "Your profile"))
                                 .font(.headline).foregroundStyle(.white)
                             Text("Account and preferences").font(.subheadline).foregroundStyle(FitPalette.softText)
                         }
@@ -536,19 +539,18 @@ struct MoreScreen: View {
                     .padding(15)
                     .background(FitPalette.hero, in: .rect(cornerRadius: 20))
                 }
-                .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
             Section("Training") {
-                Button(action: openTraining) { Label("Training progress", systemImage: "chart.bar.xaxis") }
-                Button(action: openRun) { Label("Track a run", systemImage: "figure.run") }
-                Button(action: openGym) { Label("eGYM", systemImage: "figure.strengthtraining.traditional") }
-                Button(action: openSleep) { Label("Sleep tracker", systemImage: "moon.stars") }
-                if api.token != nil {
-                    entry("Workout history", icon: "chart.bar") { WorkoutScreen(api: api) }
+                NavigationLink { TrainingProgressScreen(api: api) } label: { Label("Training progress", systemImage: "chart.bar.xaxis") }
+                NavigationLink { RunScreen(api: api, tracker: runTracker) } label: { Label("Track a run", systemImage: "figure.run") }
+                NavigationLink { GymScreen(api: api) } label: { Label("eGYM", systemImage: "figure.strengthtraining.traditional") }
+                if let account = api.accountID, !account.isEmpty {
+                    NavigationLink { SleepTrackerScreen(account: account) } label: { Label("Sleep tracker", systemImage: "moon.stars") }
                 }
+                if api.token != nil { entry("Workout history", icon: "chart.bar") { WorkoutScreen(api: api) } }
             }
             Section("Community") {
                 entry("Recipes", icon: "fork.knife") { RecipesScreen(api: api, feedChanged: recipesChanged) }
@@ -575,6 +577,14 @@ struct MoreScreen: View {
         .scrollContentBackground(.hidden)
         .background(FitPalette.cream)
         .navigationTitle("More")
+        .task(id: api.token) { await loadViewer() }
+    }
+
+    private func loadViewer() async {
+        guard api.token != nil else { viewer = nil; return }
+        let result: Authentication? = try? await api.request("auth/me")
+        guard !Task.isCancelled else { return }
+        viewer = result?.user
     }
 
     private func entry<Screen: View>(_ title: String, icon: String, @ViewBuilder screen: () -> Screen) -> some View {

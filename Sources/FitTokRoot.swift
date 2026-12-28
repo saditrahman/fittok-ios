@@ -266,9 +266,7 @@ struct FitTokRoot: View {
         case .recipes:
             RecipesScreen(api: session.api, feedChanged: { feedRevision += 1 })
         case .more:
-            MoreScreen(api: session.api, openProfile: { open(.profile, on: .more) },
-                       openRun: { open(.run, on: .more) }, openGym: { open(.gym, on: .more) },
-                       openTraining: { open(.training, on: .more) }, openSleep: { open(.sleep, on: .more) },
+            MoreScreen(api: session.api, session: session,
                        recipesChanged: { feedRevision += 1 })
         default:
             if session.restoring {
