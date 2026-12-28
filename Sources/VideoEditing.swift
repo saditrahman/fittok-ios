@@ -11,7 +11,9 @@ struct VideoEdits {
     let muted: Bool
     let replacementAudio: URL?
 
-    func export(_ source: URL, watermark: String? = nil) async throws -> URL {
+    static let deliveryLimit = API.maxUploadBytes
+
+    func export(_ source: URL, watermark: String? = nil, forUpload: Bool = false) async throws -> URL {
         let asset = AVURLAsset(url: source)
         guard let original = try await asset.loadTracks(withMediaType: .video).first else {
             throw APIError(message: "This file has no video track.")
@@ -55,9 +57,7 @@ struct VideoEdits {
             let duration = CMTimeMinimum(range.duration, outputLength)
             try audio.insertTimeRange(CMTimeRange(start: range.start, duration: duration), of: replacement, at: .zero)
         }
-        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPreset1280x720) else {
-            throw APIError(message: "Could not export the edited video.")
-        }
+        var videoComposition: AVVideoComposition?
         if let watermark {
             let renderSize = CGSize(width: floor(rotated.width / 2) * 2, height: floor(rotated.height / 2) * 2)
             let preview = AVMutableVideoComposition()
@@ -91,26 +91,49 @@ struct VideoEdits {
                                  width: min(renderSize.width * 0.8, size * 0.52), height: size * 0.065)
             canvas.addSublayer(label)
             preview.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: canvas)
-            exporter.videoComposition = preview
+            videoComposition = preview
         }
-        let result = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
-        exporter.shouldOptimizeForNetworkUse = true
-        do {
-            if #available(iOS 18.0, *) {
-                try await exporter.export(to: result, as: .mp4)
-            } else {
-                exporter.outputURL = result
-                exporter.outputFileType = .mp4
-                await exporter.export()
-                guard exporter.status == .completed else {
-                    throw exporter.error ?? APIError(message: "Video export failed.")
+
+        let presets = forUpload
+            ? [AVAssetExportPreset1280x720, AVAssetExportPreset960x540, AVAssetExportPreset640x480, AVAssetExportPresetLowQuality]
+            : [AVAssetExportPreset1280x720]
+        var lastError: Error?
+        for preset in presets {
+            try Task.checkCancellation()
+            guard let exporter = AVAssetExportSession(asset: composition, presetName: preset) else { continue }
+            exporter.videoComposition = videoComposition
+            exporter.shouldOptimizeForNetworkUse = true
+            if forUpload { exporter.fileLengthLimit = Int64(Self.deliveryLimit) }
+            let result = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
+            do {
+                if #available(iOS 18.0, *) {
+                    try await exporter.export(to: result, as: .mp4)
+                } else {
+                    exporter.outputURL = result
+                    exporter.outputFileType = .mp4
+                    await exporter.export()
+                    guard exporter.status == .completed else {
+                        throw exporter.error ?? APIError(message: "Video export failed.")
+                    }
                 }
+                try Task.checkCancellation()
+                if forUpload {
+                    let size = try result.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    let exported = try await AVURLAsset(url: result).load(.duration).seconds
+                    guard size > 0, size <= Self.deliveryLimit, exported.isFinite,
+                          abs(exported - outputLength.seconds) < 0.25 else {
+                        throw APIError(message: "FitTok couldn’t compress the full clip for upload.")
+                    }
+                }
+                return result
+            } catch {
+                try? FileManager.default.removeItem(at: result)
+                try Task.checkCancellation()
+                lastError = error
             }
-            return result
-        } catch {
-            try? FileManager.default.removeItem(at: result)
-            throw error
         }
+        if forUpload { throw APIError(message: "FitTok couldn’t fit the full clip within the 10 MB upload limit. Try trimming it or choosing a shorter clip.") }
+        throw lastError ?? APIError(message: "Could not export the edited video.")
     }
 
     private func time(_ seconds: Double) -> CMTime {

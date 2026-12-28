@@ -34,5 +34,20 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: FitTok uses your microphone during calls and voice messages.
         INFOPLIST_KEY_NSCameraUsageDescription: FitTok uses the camera to count exercise repetitions and share your video during calls.
         TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: FitTok uses Face ID to unlock your signed-in account on this iPhone.
         INFOPLIST_KEY_NSMotionUsageDescription: FitTok uses motion to count steps during runs.
+        SWIFT_VERSION: "5.0"
+  SleepWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Widgets
+      - path: Sources/SleepActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.fittok.mobile.ios.sleepwidgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: Signing/SleepWidgets.entitlements
         SWIFT_VERSION: "5.0"

@@ -113,6 +113,7 @@ struct TrainingJournal: Codable {
     var runs: [String: RecordedRun] = [:]
     var draft: RunDraft?
     var cachedWorkouts: [Workout]?
+    var cameraDraft: TrainingWorkoutDraft?
 
     static func load(from url: URL) throws -> Self {
         guard FileManager.default.fileExists(atPath: url.path) else { return Self() }

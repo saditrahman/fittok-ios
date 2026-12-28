@@ -7,6 +7,7 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
     static let shared = ApplePush()
     @Published private(set) var message: String?
     @Published private(set) var conversationID: String?
+    @Published private(set) var trainingInvitationID: String?
     private var api: API?
     private var token: String?
 
@@ -17,7 +18,14 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = Self.shared
+        BackgroundVideoUploads.shared.activate()
         return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == BackgroundVideoUploads.sessionIdentifier else { completionHandler(); return }
+        BackgroundVideoUploads.shared.handleBackgroundEvents(completionHandler)
     }
 
     func configure(_ api: API) async {
@@ -41,10 +49,14 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
         } catch { message = error.localizedDescription }
     }
 
-    func remove() async throws {
-        guard let api, let token else { return }
-        let _: ServerMessage = try await api.request("auth/apple-push-device", method: "DELETE", body: ["token": token])
-        self.token = nil
+    func detachAccount() -> String? {
+        let previous = token
+        api = nil
+        token = nil
+        conversationID = nil
+        trainingInvitationID = nil
+        UIApplication.shared.unregisterForRemoteNotifications()
+        return previous
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken data: Data) {
@@ -61,6 +73,7 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
         do {
             let _: ServerMessage = try await api.request("auth/apple-push-device", method: "PUT",
                 body: ["token": token, "environment": environment])
+            guard self.api?.token == api.token else { return }
             self.token = token
             message = "Remote notifications are enabled on this iPhone."
         } catch { message = error.localizedDescription }
@@ -69,11 +82,18 @@ final class ApplePush: NSObject, UIApplicationDelegate, UNUserNotificationCenter
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse) async {
         let data = response.notification.request.content.userInfo["fittok"] as? [String: Any]
+        if let type = data?["type"] as? String, ["jog_invite", "workout_invite"].contains(type),
+           let id = data?["sessionId"] as? String, UUID(uuidString: id) != nil {
+            await MainActor.run { self.trainingInvitationID = id }
+            return
+        }
         guard data?["type"] as? String == "message",
               let id = data?["conversationId"] as? String,
               id.range(of: "^[a-f0-9]{24}$", options: .regularExpression) != nil else { return }
         await MainActor.run { self.conversationID = id }
     }
+
+    func consumeTrainingInvitation() { trainingInvitationID = nil }
 
     func consumeConversation() { conversationID = nil }
 

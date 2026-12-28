@@ -9,10 +9,22 @@ struct FitTokApp: App {
 
     var body: some Scene {
         WindowGroup {
-            FitTokRoot(session: session)
+            content
                 .tint(FitPalette.ink)
                 .preferredColorScheme(.light)
         }
+    }
+
+    @ViewBuilder private var content: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if let demo = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--training-preview=") }) {
+            let preview = TrainingPreview.make(String(demo.dropFirst("--training-preview=".count)))
+            TrainingWorkoutScreen(api: API(token: nil), mode: preview.draft.mode, preview: preview)
+                .environmentObject(LiveSessions()).environmentObject(TrainingLibrary())
+        } else { FitTokRoot(session: session).background(FitTokLockWindow(session: session)) }
+        #else
+        FitTokRoot(session: session).background(FitTokLockWindow(session: session))
+        #endif
     }
 }
 
@@ -20,75 +32,138 @@ struct FitTokApp: App {
 final class Session: ObservableObject {
     @Published private(set) var token: String?
     @Published private(set) var restoring = false
-    private var restoringTask: Task<Void, Never>?
-    private var sessionID = UUID()
-    private var storageTransition = false
+    @Published private(set) var sessionID = UUID()
     @Published private(set) var signInNotice: String?
+    @Published var faceIDEnabled = UserDefaults.standard.bool(forKey: "fitTokFaceIDEnabled") {
+        didSet { UserDefaults.standard.set(faceIDEnabled, forKey: "fitTokFaceIDEnabled") }
+    }
 
-    var api: API { API(token: token, sessionID: token == nil ? nil : sessionID) }
+    private var credential: Credential?
+    private var renewal: Task<String, Error>?
+    private var restoringTask: Task<Void, Never>?
+    private var storageTransition = false
+
+    var api: API {
+        guard token != nil else { return API(token: nil) }
+        let id = sessionID
+        return API(token: token, accountID: trainingAccountID, resolveToken: { [weak self] rejected in
+            guard let self else { throw APIError(message: "Sign in again to continue.") }
+            return try await self.currentToken(for: id, rejected: rejected)
+        })
+    }
 
     var trainingAccountID: String? {
-        // The API still authenticates every request. This claim only namespaces on-device files.
-        guard let token, let payload = token.split(separator: ".").dropFirst().first else { return nil }
-        var base64 = payload.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        guard let data = Data(base64Encoded: base64), let claims = try? JSONDecoder().decode(AccountClaims.self, from: data),
+        // This claim identifies the local account for presentation and storage. The server authenticates every request.
+        guard let token, let claims = Self.claims(token),
               claims.userId.count == 24, claims.userId.utf8.allSatisfy({ (48...57).contains($0) ||
                   (65...70).contains($0) || (97...102).contains($0) }) else { return nil }
         return claims.userId.lowercased()
     }
 
-    private struct AccountClaims: Decodable { let userId: String }
+    private struct AccountClaims: Decodable { let userId: String; let exp: TimeInterval? }
+    private struct Credential: Codable, Sendable { let token: String; let refreshToken: String? }
 
-    init() {
-        #if !targetEnvironment(simulator)
+    private static func claims(_ token: String) -> AccountClaims? {
+        guard let payload = token.split(separator: ".").dropFirst().first else { return nil }
+        var base64 = payload.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        return try? JSONDecoder().decode(AccountClaims.self, from: data)
+    }
+
+    init() { restoreIfNeeded() }
+
+    func restoreIfNeeded() {
+        guard !restoring, token == nil, !storageTransition else { return }
         restoring = true
         restoringTask = Task { [weak self] in
             guard let self else { return }
             defer { restoring = false }
             guard let stored = await Self.keychainRead(), !Task.isCancelled else { return }
-            do {
-                let _: Authentication = try await API(token: stored).request("auth/me")
-            } catch let error as APIError where error.status == 401 {
-                if !Task.isCancelled { try? await Self.keychainWrite(nil) }
-                return
-            } catch {
-                // A temporary service or network outage should leave the saved session intact.
-            }
-            if !Task.isCancelled { token = stored }
+            credential = stored
+            token = stored.token
         }
-        #endif
     }
 
     func signIn(email: String, password: String) async throws {
-        let result: SessionReceipt = try await API(token: nil).request("auth/login", method: "POST", body: [
+        let result: Authentication = try await API(token: nil).request("auth/login", method: "POST", body: [
             "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
-            "password": password
+            "password": password,
+            "persistentSession": "true"
         ])
-        try await accept(token: result.token, verificationRequired: result.emailVerificationRequired)
+        try await accept(result)
     }
 
     func accept(_ result: Authentication) async throws {
-        try await accept(token: result.token, verificationRequired: result.emailVerificationRequired)
-    }
-
-    private func accept(token: String?, verificationRequired: Bool?) async throws {
-        guard verificationRequired != true else {
+        guard result.emailVerificationRequired != true else {
             throw APIError(message: "Verify your email before signing in to FitTok.")
         }
-        guard let token, !token.isEmpty else {
+        guard let token = result.token, !token.isEmpty else {
             throw APIError(message: "FitTok did not return a sign-in session. Try again.")
         }
         guard !storageTransition else { throw APIError(message: "Please wait for FitTok to finish signing out.") }
         storageTransition = true
         defer { storageTransition = false }
         restoringTask?.cancel()
-        #if !targetEnvironment(simulator)
-        try await Self.keychainWrite(token)
-        #endif
+        let next = Credential(token: token, refreshToken: result.refreshToken)
+        try await Self.keychainWrite(next)
+        renewal?.cancel()
+        renewal = nil
         sessionID = UUID()
         signInNotice = nil
+        credential = next
         self.token = token
+    }
+
+    func maintainSession() async {
+        while !Task.isCancelled, credential?.refreshToken != nil,
+              let token, let expiry = Self.claims(token)?.exp {
+            let delay = max(30, expiry - Date().timeIntervalSince1970 - 90)
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            await refreshIfNeeded()
+        }
+    }
+
+    func refreshIfNeeded() async {
+        guard let token else { return }
+        if credential?.refreshToken == nil,
+           let expiry = Self.claims(token)?.exp, expiry <= Date().timeIntervalSince1970 {
+            await clearExpiredSession()
+            return
+        }
+        _ = try? await currentToken(for: sessionID, rejected: nil)
+    }
+
+    private func currentToken(for id: UUID, rejected: String?) async throws -> String {
+        guard id == sessionID, let accessToken = token, !storageTransition else {
+            throw APIError(message: "Sign in again to continue.")
+        }
+        if let rejected, rejected != accessToken { return accessToken }
+        let expiresSoon = Self.claims(accessToken)?.exp.map { $0 <= Date().timeIntervalSince1970 + 90 } ?? false
+        guard rejected != nil || expiresSoon else { return accessToken }
+        guard let refreshToken = credential?.refreshToken else {
+            if rejected != nil { await clearExpiredSession() }
+            return accessToken
+        }
+        if let renewal { return try await renewal.value }
+        let task = Task<String, Error> {
+            defer { if sessionID == id { renewal = nil } }
+            let response: Authentication
+            do {
+                response = try await API(token: nil).request("auth/refresh", method: "POST", body: ["refreshToken": refreshToken])
+            } catch let error as APIError where error.status == 401 {
+                if sessionID == id && !storageTransition { await clearExpiredSession() }
+                throw error
+            }
+            try Task.checkCancellation()
+            guard sessionID == id, !storageTransition, let refreshed = response.token else {
+                throw APIError(message: "FitTok couldn’t renew this session.")
+            }
+            token = refreshed
+            return refreshed
+        }
+        renewal = task
+        return try await task.value
     }
 
     func signOut() async throws {
@@ -96,41 +171,51 @@ final class Session: ObservableObject {
         storageTransition = true
         defer { storageTransition = false }
         restoringTask?.cancel()
-        #if !targetEnvironment(simulator)
         try await Self.keychainWrite(nil)
-        #endif
-        sessionID = UUID()
-        signInNotice = nil
-        token = nil
-    }
-
-    func expireIfCurrent(_ id: UUID) {
-        guard id == sessionID, token != nil, !storageTransition else { return }
-        storageTransition = true
-        sessionID = UUID()
-        signInNotice = "Your session expired. Sign in again to continue."
-        token = nil
-        Task {
-            #if !targetEnvironment(simulator)
-            try? await Self.keychainWrite(nil)
-            #endif
-            storageTransition = false
+        let previous = credential
+        let pushRegistration = ApplePush.shared.detachAccount()
+        let signOutAPI = API(token: token)
+        let account = trainingAccountID
+        clearInMemory(notice: nil)
+        faceIDEnabled = false
+        if let account { await BackgroundVideoUploads.shared.cancelForSignOut(account: account) }
+        if let pushRegistration {
+            let _: ServerMessage? = try? await signOutAPI.request("auth/apple-push-device", method: "DELETE",
+                body: ["token": pushRegistration])
+        }
+        if let refreshToken = previous?.refreshToken {
+            let _: ServerMessage? = try? await API(token: nil).request("auth/logout", method: "POST",
+                body: ["refreshToken": refreshToken])
         }
     }
 
-    private struct SessionReceipt: Decodable {
-        let token: String?
-        let emailVerificationRequired: Bool?
+    private func clearExpiredSession() async {
+        guard !storageTransition else { return }
+        storageTransition = true
+        defer { storageTransition = false }
+        let account = trainingAccountID
+        clearInMemory(notice: "Your session expired. Sign in again to continue.")
+        faceIDEnabled = false
+        try? await Self.keychainWrite(nil)
+        if let account { await BackgroundVideoUploads.shared.cancelForSignOut(account: account) }
     }
 
-    #if !targetEnvironment(simulator)
+    private func clearInMemory(notice: String?) {
+        renewal?.cancel()
+        renewal = nil
+        credential = nil
+        sessionID = UUID()
+        signInNotice = notice
+        token = nil
+    }
+
     nonisolated private static var keychainQuery: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "app.fittok.mobile.ios",
          kSecAttrAccount as String: "session"]
     }
 
-    nonisolated private static func keychainRead() async -> String? {
+    nonisolated private static func keychainRead() async -> Credential? {
         await Task.detached(priority: .userInitiated) {
             var query = keychainQuery
             query[kSecReturnData as String] = true
@@ -138,21 +223,23 @@ final class Session: ObservableObject {
             var result: CFTypeRef?
             guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
                   let data = result as? Data else { return nil }
-            return String(data: data, encoding: .utf8)
+            if let saved = try? JSONDecoder().decode(Credential.self, from: data) { return saved }
+            // Previous builds stored only the access token.
+            return String(data: data, encoding: .utf8).map { Credential(token: $0, refreshToken: nil) }
         }.value
     }
 
-    nonisolated private static func keychainWrite(_ token: String?) async throws {
+    nonisolated private static func keychainWrite(_ credential: Credential?) async throws {
         try await Task.detached(priority: .userInitiated) {
             let query = keychainQuery
-            guard let token else {
+            guard let credential else {
                 let status = SecItemDelete(query as CFDictionary)
                 guard status == errSecSuccess || status == errSecItemNotFound else {
                     throw APIError(message: "FitTok couldn’t clear the saved session. Unlock your iPhone and try again.")
                 }
                 return
             }
-            let data = Data(token.utf8)
+            let data = try JSONEncoder().encode(credential)
             var item = query
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -165,7 +252,6 @@ final class Session: ObservableObject {
             }
         }.value
     }
-    #endif
 }
 
 struct SignInScreen: View {
@@ -315,9 +401,38 @@ struct FeedScreen: View {
     let openRun: () -> Void
     let openGym: () -> Void
     let openTraining: () -> Void
+    let openShortcut: (FitTokRoot.Destination) -> Void
+    let revision: Int
     @State private var videos: [Video] = []
+    @State private var recipes: [RecipeEntry] = []
     @State private var error: String?
     @State private var loading = true
+    @State private var loadID = UUID()
+
+    private enum FeedItem: Identifiable {
+        case video(Video), recipe(RecipeEntry)
+
+        var id: String {
+            switch self {
+            case .video(let video): return "video/\(video.id)"
+            case .recipe(let recipe): return "recipe/\(recipe.id)"
+            }
+        }
+
+        var timestamp: String {
+            switch self {
+            case .video(let video): return video.createdAt ?? ""
+            case .recipe(let recipe): return recipe.createdAt ?? ""
+            }
+        }
+    }
+
+    private var posts: [FeedItem] {
+        let playable = videos.filter { URL.fitTokMedia($0.videoUrl) != nil || $0.photos?.isEmpty == false }
+        return (playable.map(FeedItem.video) + recipes.map(FeedItem.recipe)).sorted {
+            $0.timestamp == $1.timestamp ? $0.id > $1.id : $0.timestamp > $1.timestamp
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -334,6 +449,7 @@ struct FeedScreen: View {
                         .accessibilityIdentifier("feed-profile")
                 }
                 trainingPanel
+                shortcuts
                 HStack {
                     Text("For you").font(.system(.title, weight: .bold))
                     Spacer()
@@ -344,17 +460,24 @@ struct FeedScreen: View {
                     }
                 }
                 .padding(.top, 6)
-                if error != nil || videos.isEmpty {
-                    LoadStatus(loading: loading, error: error, empty: "No videos yet", retry: load)
+                if error != nil || posts.isEmpty {
+                    LoadStatus(loading: loading, error: error, empty: "No posts yet", retry: load)
                         .frame(maxWidth: .infinity, minHeight: 115)
                 }
-                ForEach(videos) { video in
-                    let url = URL.fitTokMedia(video.videoUrl)
-                    if url != nil || video.photos?.isEmpty == false {
+                ForEach(posts) { post in
+                    switch post {
+                    case .video(let video):
                         NavigationLink {
-                            PostDetail(api: api, video: video, url: url)
+                            PostDetail(api: api, video: video, url: URL.fitTokMedia(video.videoUrl))
                         } label: {
                             VideoCard(video: video)
+                        }
+                        .buttonStyle(.plain)
+                    case .recipe(let recipe):
+                        NavigationLink {
+                            RecipeDetails(api: api, recipe: recipe, refresh: { Task { await load() } })
+                        } label: {
+                            RecipeFeedCard(recipe: recipe)
                         }
                         .buttonStyle(.plain)
                     }
@@ -367,8 +490,27 @@ struct FeedScreen: View {
         }
         .background(FitPalette.cream)
         .toolbar(.hidden, for: .navigationBar)
-        .task(id: api.token) { await load() }
+        .task(id: revision) { await load() }
         .refreshable { await load() }
+    }
+
+    private var shortcuts: some View {
+        let destinations: [FitTokRoot.Destination] = api.token == nil
+            ? [.recipes] : [.sleep, .recipes, .workouts, .notifications]
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+            ForEach(destinations) { destination in
+                Button { openShortcut(destination) } label: {
+                    Label(destination.rawValue, systemImage: destination.icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(FitPalette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .padding(10)
+                        .background(.white, in: .rect(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FitPalette.line))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var trainingPanel: some View {
@@ -416,15 +558,26 @@ struct FeedScreen: View {
     }
 
     private func load() async {
+        let id = UUID()
+        loadID = id
         loading = true
         error = nil
+        async let videoResult: [Video] = api.request("videos/feed")
+        async let recipeResult: RecipePage = api.request("recipes/feed")
+        var failed: [String] = []
         do {
-            let result: [Video] = try await api.request("videos/feed")
-            guard !Task.isCancelled else { return }
+            let result = try await videoResult
+            guard !Task.isCancelled, loadID == id else { return }
             videos = result
-        } catch where !Task.isCancelled { self.error = error.localizedDescription }
-        catch {}
-        if !Task.isCancelled { loading = false }
+        } catch { failed.append("videos") }
+        do {
+            let result = try await recipeResult
+            guard !Task.isCancelled, loadID == id else { return }
+            recipes = result.recipes
+        } catch { failed.append("recipes") }
+        guard !Task.isCancelled, loadID == id else { return }
+        if !failed.isEmpty { error = "Couldn’t load \(failed.joined(separator: " or "))." }
+        loading = false
     }
 }
 
@@ -448,9 +601,9 @@ struct CaloriesScreen: View {
     @State private var log: CalorieLog?
     @State private var error: String?
     @State private var loading = true
-    @State private var showAddFood = false
+    @State private var addFoodDay: CalorieLogDay?
     @State private var showGoal = false
-    @State private var goal = 2000
+    @State private var goal: Int? = 2000
     @State private var changing = false
     @State private var mutationError: String?
     @State private var export: String?
@@ -458,12 +611,7 @@ struct CaloriesScreen: View {
     @State private var loadID = UUID()
     private let meals = ["breakfast", "lunch", "dinner", "snacks"]
 
-    private var day: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
-    }
+    private var day: String { CalorieLogDay(date).id }
 
     var body: some View {
         List {
@@ -537,10 +685,10 @@ struct CaloriesScreen: View {
         .navigationTitle("Calories")
         .accessibilityIdentifier("calories-screen")
         .toolbar {
-            Button("Add food", systemImage: "plus") { showAddFood = true }
+            Button("Add food", systemImage: "plus") { addFoodDay = CalorieLogDay(date) }
         }
-        .sheet(isPresented: $showAddFood, onDismiss: { export = nil; Task { await load(day) } }) {
-            AddFoodScreen(api: api, day: day, meals: meals)
+        .sheet(item: $addFoodDay, onDismiss: { export = nil; Task { await load(day) } }) { selectedDay in
+            AddFoodScreen(api: api, day: selectedDay, meals: meals)
         }
         .sheet(item: $edit) { item in
             EditFoodScreen(api: api, target: item) { updated in
@@ -550,16 +698,26 @@ struct CaloriesScreen: View {
         .sheet(isPresented: $showGoal) {
             NavigationStack {
                 Form {
-                    TextField("Daily calorie goal", value: $goal, format: .number.grouping(.never))
-                        .keyboardType(.numberPad)
+                    Section {
+                        LabeledContent("Daily target") {
+                            TextField("Required", value: $goal, format: .number.grouping(.never))
+                                .keyboardType(.numberPad).multilineTextAlignment(.trailing).monospacedDigit()
+                            Text("kcal").foregroundStyle(.secondary)
+                        }
+                    } footer: {
+                        Text("Choose a daily target between 500 and 10,000 kcal.")
+                    }
                     Button("Save goal") {
+                        guard let goal else { return }
                         let path = "calories/\(day)/goal"
                         let payload = try? JSONEncoder().encode(["calorieGoal": goal])
                         showGoal = false
                         Task { await mutate(path, method: "PUT", payload: payload) }
                     }
-                    .disabled(!(500...10000).contains(goal))
+                    .fitFormAction()
+                    .disabled(!(500...10000).contains(goal ?? 0))
                 }
+                .fitForm()
                 .navigationTitle("Daily goal")
                 .toolbar { Button("Cancel") { showGoal = false } }
             }
@@ -654,38 +812,86 @@ struct CaloriesScreen: View {
 struct AddFoodScreen: View {
     @Environment(\.dismiss) private var dismiss
     let api: API
-    let day: String
+    let day: CalorieLogDay
     let meals: [String]
     @State private var meal = "breakfast"
     @State private var name = ""
     @State private var calories: Double?
     @State private var protein: Double?
+    @State private var carbs: Double?
+    @State private var fat: Double?
+    @State private var fiber: Double?
+    @State private var sugar: Double?
+    @State private var sodium: Double?
+    @State private var servingSize: Double = 1
+    @State private var servingUnit = "serving"
+    @State private var servings: Double? = 1
+    @State private var brand = ""
+    @State private var foodSource = "custom"
     @State private var error: String?
     @State private var saving = false
     @State private var scanning = false
     @State private var barcode = ""
     @State private var imageURL = ""
+    @State private var missingLabelCalories = false
+
+    private var nutritionError: String? {
+        if let servings, servings <= 0 || servings > 100 { return "Enter more than zero and up to 100 servings." }
+        if let calories, !(0...10000).contains(calories) { return "Enter 0 to 10,000 kcal per serving." }
+        if [protein, carbs, fat, fiber, sugar].compactMap({ $0 }).contains(where: { !(0...1000).contains($0) }) {
+            return "Enter 0 to 1,000 g for each nutrient."
+        }
+        if let sodium, !(0...100000).contains(sodium) { return "Enter 0 to 100,000 mg of sodium." }
+        return nil
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Meal", selection: $meal) {
-                    ForEach(meals, id: \.self) { Text($0.capitalized).tag($0) }
+                Section {
+                    NavigationLink {
+                        FoodSearchScreen(api: api) { apply($0, source: "search") }
+                    } label: {
+                        Label("Search food database", systemImage: "magnifyingglass")
+                    }
+                    Button("Scan food barcode", systemImage: "barcode.viewfinder") { scanning = true }
                 }
-                NavigationLink("Search food database") {
-                    FoodSearchScreen(api: api, day: day, meal: meal, onSaved: { dismiss() })
+                Section("Food and portion") {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(meals, id: \.self) { Text($0.capitalized).tag($0) }
+                    }
+                    FitInput(title: "Food name") { TextField("Enter food name", text: $name) }
+                    if !brand.isEmpty { LabeledContent("Brand", value: brand) }
+                    LabeledContent("One serving", value: "\(servingSize.formatted()) \(servingUnit)")
+                    FoodValueField(title: "Servings eaten", value: $servings)
                 }
-                Button("Scan food barcode", systemImage: "barcode.viewfinder") { scanning = true }
-                TextField("Food name", text: $name)
-                TextField("Calories (kcal)", value: $calories, format: .number)
-                    .keyboardType(.decimalPad)
-                TextField("Protein (g, optional)", value: $protein, format: .number)
-                    .keyboardType(.decimalPad)
-                if let error { Text(error).foregroundStyle(.red) }
-                Button(saving ? "Saving…" : "Save food") { Task { await save() } }
-                    .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        calories == nil || (calories ?? 0) < 0 || (protein ?? 0) < 0)
+                Section("Per serving") {
+                    FoodValueField(title: "Calories", value: $calories, unit: "kcal")
+                    FoodValueField(title: "Protein", value: $protein, unit: "g", optional: true)
+                    DisclosureGroup("More nutrients") {
+                        FoodValueField(title: "Carbs", value: $carbs, unit: "g", optional: true)
+                        FoodValueField(title: "Fat", value: $fat, unit: "g", optional: true)
+                        FoodValueField(title: "Fibre", value: $fiber, unit: "g", optional: true)
+                        FoodValueField(title: "Sugar", value: $sugar, unit: "g", optional: true)
+                        FoodValueField(title: "Sodium", value: $sodium, unit: "mg", optional: true)
+                    }
+                }
+                if missingLabelCalories && calories == nil {
+                    Label("This product has no calories on file. Enter the calories from its label.", systemImage: "info.circle")
+                        .font(.subheadline).foregroundStyle(FitPalette.muted)
+                }
+                if let message = nutritionError ?? error {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .font(.subheadline).foregroundStyle(FitPalette.error)
+                }
+                FoodTotalRow(calories: calories, servings: servings)
+                Button(saving ? "Please wait…" : "Save food") { Task { await save() } }
+                    .fitFormAction()
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              calories == nil || servings == nil || nutritionError != nil)
             }
+            .fitForm()
+            .disabled(saving)
             .navigationTitle("Add food")
             .sheet(isPresented: $scanning) {
                 FoodBarcodeScreen { code in Task { await lookup(code) } }
@@ -705,26 +911,41 @@ struct AddFoodScreen: View {
         error = nil
         defer { saving = false }
         do {
-            let item = try await BarcodeProduct.lookup(code)
-            name = item.product_name ?? ""
-            calories = item.nutriments?["energy-kcal_100g"]
-            protein = item.nutriments?["proteins_100g"]
-            imageURL = item.image_front_url ?? ""
-            barcode = code
+            apply(try await OpenFoodLookup.barcode(code), source: "barcode")
         } catch { self.error = error.localizedDescription }
     }
 
+    private func apply(_ food: SearchFood, source: String) {
+        foodSource = source
+        name = food.name
+        brand = food.brand ?? ""
+        calories = food.calories
+        protein = food.protein
+        carbs = food.carbs
+        fat = food.fat
+        fiber = food.fiber
+        sugar = food.sugar
+        sodium = food.sodium
+        servingSize = food.servingSize.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
+        servingUnit = food.servingUnit ?? "serving"
+        servings = 1
+        barcode = food.barcode ?? ""
+        imageURL = food.imageUrl ?? ""
+        missingLabelCalories = food.calories == nil
+        error = nil
+    }
+
     private func save() async {
-        guard !saving, let calories, calories.isFinite, calories >= 0 else { return }
-        let grams = protein ?? 0
-        guard grams.isFinite, grams >= 0 else { return }
+        guard !saving, nutritionError == nil, let calories, let servings,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         saving = true
         error = nil
         defer { saving = false }
         do {
-            let food = NewFood(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                               calories: calories, protein: grams, barcode: barcode, imageUrl: imageURL,
-                               servingSize: barcode.isEmpty ? 1 : 100, servingUnit: barcode.isEmpty ? "serving" : "g")
+            let food = SearchFood(name: name.trimmingCharacters(in: .whitespacesAndNewlines), brand: brand,
+                imageUrl: imageURL, barcode: barcode, source: foodSource,
+                calories: calories, protein: protein, carbs: carbs, fat: fat, fiber: fiber,
+                sugar: sugar, sodium: sodium, servingSize: servingSize, servingUnit: servingUnit, servings: servings)
             _ = try await api.addFood(food, day: day, meal: meal)
             dismiss()
         } catch {
@@ -809,40 +1030,49 @@ struct ProfileScreen: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 Section("Public profile") {
-                    TextField("Display name", text: $displayName)
-                    TextField("Bio", text: $bio, axis: .vertical)
-                    Button(isSaving ? "Saving…" : "Save profile") { Task { await save() } }
-                        .disabled(isSaving || displayName.count > 50 || bio.count > 200 ||
-                                  (displayName == (user.displayName ?? "") && bio == (user.bio ?? "")))
+                    FitInput(title: "Display name", count: displayName.count, limit: 50) {
+                        TextField("Your name", text: $displayName).textContentType(.name)
+                    }
+                    FitInput(title: "Bio", count: bio.count, limit: 200) {
+                        TextField("Share your fitness goals", text: $bio, axis: .vertical).lineLimit(2...5)
+                    }
                 }
-                if let username = user.username { LabeledContent("Username", value: username) }
-                if let email = user.email { LabeledContent("Email", value: email) }
+                .disabled(isSaving)
+                if displayName != (user.displayName ?? "") || bio != (user.bio ?? "") {
+                    Button(isSaving ? "Saving…" : "Save profile") { Task { await save() } }
+                        .fitFormAction()
+                        .disabled(isSaving || displayName.count > 50 || bio.count > 200)
+                }
+            }
+            Section("Account") {
+                if let username = user?.username { LabeledContent("Username", value: username) }
+                if let email = user?.email { LabeledContent("Email", value: email) }
+                NavigationLink { AccountSettingsScreen(session: session, updated: apply) } label: {
+                    Label("Account settings", systemImage: "person.badge.key")
+                }
             }
             if let error {
                 Text(error).foregroundStyle(.red)
                 Button("Retry") { Task { await load() } }
             }
-            Section {
-                NavigationLink("Profile photos") { ProfileMediaScreen(api: session.api, updated: apply) }
-                NavigationLink("Food and meal preferences") { NutritionPreferencesScreen(api: session.api) }
-                NavigationLink("Account settings") { AccountSettingsScreen(session: session, updated: apply) }
-                NavigationLink("Push notifications") { PushSettingsScreen() }
-                NavigationLink("Blocked accounts") { BlockedPeopleScreen(api: session.api) }
+            Section("Preferences and privacy") {
+                NavigationLink { ProfileMediaScreen(api: session.api, updated: apply) } label: { Label("Profile photos", systemImage: "photo") }
+                NavigationLink { NutritionPreferencesScreen(api: session.api) } label: { Label("Food and meal preferences", systemImage: "fork.knife") }
+                NavigationLink { PushSettingsScreen() } label: { Label("Push notifications", systemImage: "bell") }
+                NavigationLink { BlockedPeopleScreen(api: session.api) } label: { Label("Blocked accounts", systemImage: "person.crop.circle.badge.minus") }
                 if let id = user?._id {
-                    NavigationLink("Followers and following") { ConnectionsScreen(api: session.api, id: id) }
+                    NavigationLink { ConnectionsScreen(api: session.api, id: id) } label: { Label("Followers and following", systemImage: "person.2") }
                 }
             }
             Button("Sign out", role: .destructive) {
                 Task {
                     do {
-                        try await ApplePush.shared.remove()
                         try await session.signOut()
                     } catch { self.error = error.localizedDescription }
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(FitPalette.cream)
+        .fitForm()
         .navigationTitle("Profile")
         .task { await load() }
     }

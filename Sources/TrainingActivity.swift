@@ -28,6 +28,8 @@ struct TrainingActivityScreen: View {
                                        value: Duration.seconds(Int(Double(workout.seconds) / workout.distance))
                                         .formatted(.time(pattern: .minuteSecond)) + " / km")
                     }
+                } else if let steps = workout.steps, steps > 0, workout.repetitions == 0 {
+                    LabeledContent("Steps", value: steps.formatted())
                 } else {
                     LabeledContent("Reps", value: workout.repetitions.formatted())
                 }
@@ -174,6 +176,7 @@ private struct ActivityShareGraphic: View {
         if workout.sport == .run || workout.cardioMode != nil {
             return workout.distance.formatted(.number.precision(.fractionLength(2))) + " km"
         }
+        if let steps = workout.steps, steps > 0, workout.repetitions == 0 { return steps.formatted() + " steps" }
         return workout.repetitions.formatted() + " reps"
     }
 

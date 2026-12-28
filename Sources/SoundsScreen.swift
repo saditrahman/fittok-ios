@@ -112,12 +112,16 @@ struct SoundUploadScreen: View {
     var body: some View {
         Form {
             Button(source?.lastPathComponent ?? "Choose audio file") { selecting = true }.disabled(busy)
-            TextField("Title", text: $title)
-            TextField("Artist", text: $artist)
+            Section("Sound details") {
+                FitInput(title: "Title") { TextField("Name your sound", text: $title) }
+                FitInput(title: "Artist") { TextField("Artist name", text: $artist) }
+            }
             if let error { Text(error).foregroundStyle(.red) }
             Button(busy ? "Uploading…" : "Upload sound") { Task { await upload() } }
+                .fitFormAction()
                 .disabled(busy || source == nil || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        .fitForm()
         .navigationTitle("Upload sound")
         .fileImporter(isPresented: $selecting, allowedContentTypes: [.audio]) { result in
             switch result { case .success(let url): source = url; case .failure(let error): self.error = error.localizedDescription }
@@ -132,8 +136,8 @@ struct SoundUploadScreen: View {
         do {
             let ext = source.pathExtension.lowercased()
             guard ["mp3", "m4a", "wav", "ogg", "aac", "webm"].contains(ext),
-                  let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 25 * 1024 * 1024 else {
-                throw APIError(message: "Choose a supported audio file under 25 MB.")
+                  let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= API.maxUploadBytes else {
+                throw APIError(message: "Choose a supported audio file of 10 MB or less.")
             }
             let duration = try await AVURLAsset(url: source).load(.duration).seconds
             let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "audio/\(ext)"

@@ -22,6 +22,8 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
     private var previous: CLLocation?
+    private var completedSeconds = 0
+    private var completedSteps = 0
     var maximumSpeed = 12.0
 
     override init() {
@@ -45,15 +47,21 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         elapsed = 0
         metres = 0
         steps = 0
+        completedSeconds = 0
+        completedSteps = 0
         previous = nil
         samples = []
+        beginSegment(at: date)
+    }
+
+    private func beginSegment(at date: Date) {
         if authorized { startLocationUpdates() }
         else if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
         if CMPedometer.isStepCountingAvailable() {
             pedometer.startUpdates(from: date) { [weak self] data, _ in
                 guard let count = data?.numberOfSteps.intValue else { return }
                 DispatchQueue.main.async {
-                    if self?.started == date { self?.steps = count }
+                    if let self, self.started == date { self.steps = self.completedSteps + count }
                 }
             }
         }
@@ -61,15 +69,42 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func stop() {
         guard let started else { return }
-        elapsed = max(1, Int(Date().timeIntervalSince(started)))
+        elapsed = activeSeconds(at: Date(), since: started)
+        completedSeconds = elapsed
+        completedSteps = steps
         self.started = nil
+        previous = nil
         stopLocationUpdates()
         pedometer.stopUpdates()
+    }
+
+    func resume() {
+        guard started == nil, lastStart != nil else { return }
+        let date = Date()
+        started = date
+        beginSegment(at: date)
+    }
+
+    func restore(_ route: RecordedRun, steps: Int, startedAt: Date) {
+        reset()
+        lastStart = startedAt
+        samples = route.samples
+        metres = route.metres
+        elapsed = route.seconds
+        completedSeconds = route.seconds
+        self.steps = steps
+        completedSteps = steps
+    }
+
+    private func activeSeconds(at date: Date, since start: Date) -> Int {
+        completedSeconds + max(0, Int(date.timeIntervalSince(start)))
     }
 
     func reset() {
         stop()
         elapsed = 0
+        completedSeconds = 0
+        completedSteps = 0
         metres = 0
         steps = 0
         previous = nil
@@ -109,7 +144,7 @@ final class RunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard let started else { return }
         for point in locations where point.timestamp >= started && point.horizontalAccuracy >= 0 &&
             point.horizontalAccuracy <= 30 && CLLocationCoordinate2DIsValid(point.coordinate) {
-            let elapsed = point.timestamp.timeIntervalSince(started)
+            let elapsed = Double(completedSeconds) + point.timestamp.timeIntervalSince(started)
             var startsSegment = previous == nil
             if let previous {
                 let interval = point.timestamp.timeIntervalSince(previous.timestamp)
@@ -139,6 +174,7 @@ struct RunScreen: View {
     let api: API
     @ObservedObject var tracker: RunTracker
     @EnvironmentObject private var library: TrainingLibrary
+    @EnvironmentObject private var live: LiveSessions
     @State private var saving = false
     @State private var status: String?
     @State private var lastRun: Workout?
@@ -184,7 +220,9 @@ struct RunScreen: View {
                         .buttonStyle(FitButton(accent: true)).disabled(saving)
                     Button("Discard run", role: .destructive) { confirmDiscard = true }.disabled(saving)
                 } else {
-                    Button("Start run", systemImage: "play.fill") { status = nil; tracker.start() }
+                    Button(library.journal.cameraDraft == nil ? "Start run" : "Open current workout", systemImage: "play.fill") {
+                        live.workout = library.journal.cameraDraft?.mode ?? .outdoorRun
+                    }
                         .buttonStyle(FitButton(accent: true))
                 }
                 if let status { Text(status) }
@@ -206,10 +244,6 @@ struct RunScreen: View {
                         Label("Route map", systemImage: "map")
                     }
                 }
-                NavigationLink { InviteTrainingScreen(api: api, kind: .jog) } label: {
-                    Label("Run together", systemImage: "person.2")
-                }
-                .disabled(tracker.started != nil || pending != nil)
                 NavigationLink("Workout history") { WorkoutScreen(api: api) }
             }
         }
@@ -277,16 +311,20 @@ struct GymInput: Encodable {
     struct Exercise: Encodable {
         let exercise: String
         let reps: Int
+        var steps: Int? = nil
     }
     let exercises: [Exercise]
     let totalReps: Int
     let totalExercises: Int
     let durationSeconds: Int
+    var clientRunId: String? = nil
 }
 
 struct GymScreen: View {
     let api: API
+    @EnvironmentObject private var live: LiveSessions
     @EnvironmentObject private var library: TrainingLibrary
+    @AppStorage(PosePreferences.advancedTrackingKey) private var advancedPose = false
     @State private var exercise = PoseExercise.squats
     @State private var reps = 10
     @State private var sets: [GymInput.Exercise] = []
@@ -305,16 +343,19 @@ struct GymScreen: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                NavigationLink {
-                    PoseScreen(add: { exercise, count in sets.append(.init(exercise: exercise.rawValue, reps: count)) }, exercise: exercise)
-                } label: {
-                    Label("Count reps with camera", systemImage: "camera.viewfinder")
+                Picker("Exercise", selection: $exercise) {
+                    ForEach(PoseExercise.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .onChange(of: exercise, initial: true) { _, selection in live.preferredExercise = selection }
+                Button(library.journal.cameraDraft == nil ? "Train with camera on" : "Open current workout",
+                       systemImage: "camera.viewfinder") {
+                    live.workout = library.journal.cameraDraft?.mode ?? .exercise(exercise)
+                }.buttonStyle(FitButton(accent: true))
             }
             Section {
-                NavigationLink { InviteTrainingScreen(api: api, kind: .workout) } label: {
-                    Label("Train together", systemImage: "person.2")
-                }
+                Toggle("Advanced pose estimation", systemImage: "figure.arms.open", isOn: $advancedPose)
+            } footer: {
+                Text("Adds live joint guides and estimated angles during camera workouts. You can change this while training.")
             }
             Section {
                 NavigationLink { CardioScreen(api: api) } label: {
@@ -322,9 +363,6 @@ struct GymScreen: View {
                 }
             }
             Section("Exercise demo and manual log") {
-                Picker("Exercise", selection: $exercise) {
-                    ForEach(PoseExercise.allCases) { Text($0.rawValue).tag($0) }
-                }
                 ExerciseAnimation(exercise: exercise).frame(height: 145)
                 Text(exercise.cue).font(.footnote)
                 Stepper("\(reps) \(exercise.unit)", value: $reps, in: 1...250)
@@ -404,8 +442,12 @@ struct CardioScreen: View {
                 if tracker.samples.isEmpty && started != nil { Text("Waiting for a GPS fix…") }
                 if !tracker.samples.isEmpty { RunRouteMap(samples: tracker.samples).frame(height: 200) }
             } else if elapsed > 0 {
-                TextField("Machine distance in km (optional)", value: $distance, format: .number)
-                    .keyboardType(.decimalPad).disabled(saving || saved)
+                LabeledContent("Machine distance") {
+                    TextField("Optional", value: $distance, format: .number)
+                        .multilineTextAlignment(.trailing).monospacedDigit()
+                        .keyboardType(.decimalPad).disabled(saving || saved)
+                    Text("km")
+                }
             }
             if started != nil {
                 Button("Finish workout") { finish() }
@@ -423,6 +465,7 @@ struct CardioScreen: View {
             }
             if let message { Text(message) }
         }
+        .fitForm()
         .navigationTitle("Cardio")
         .onDisappear { if started != nil { finish() } }
     }

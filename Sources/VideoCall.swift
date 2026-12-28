@@ -7,6 +7,22 @@ private struct RoomCredential: Decodable {
     let roomName: String
 }
 
+final class WorkoutVideoSource: NSObject, VideoSource {
+    private let lock = NSLock()
+    private weak var destination: VideoSink?
+    var sink: VideoSink? {
+        get { lock.withLock { destination } }
+        set { lock.withLock { destination = newValue } }
+    }
+    var isScreencast: Bool { false }
+    func requestOutputFormat(_ format: VideoFormat) { sink?.onVideoFormatRequest(format) }
+
+    func send(_ image: CVPixelBuffer, at time: CMTime, orientation: VideoOrientation) {
+        guard let target = sink, let frame = VideoFrame(timestamp: time, buffer: image, orientation: orientation) else { return }
+        target.onVideoFrame(frame)
+    }
+}
+
 final class CallController: NSObject, ObservableObject, RoomDelegate, RemoteParticipantDelegate {
     @Published private(set) var status = "Connecting…"
     @Published private(set) var muted = false
@@ -14,35 +30,22 @@ final class CallController: NSObject, ObservableObject, RoomDelegate, RemotePart
     @Published private(set) var cameraAvailable = false
     @Published private(set) var hasPeer = false
 
-    let localView = VideoView()
     let remoteView = VideoView()
     private var room: Room?
-    private var camera: CameraSource?
     private var audio: LocalAudioTrack?
     private var video: LocalVideoTrack?
     private var remote: RemoteVideoTrack?
 
     @MainActor
-    func start(api: API, roomName: String) async {
+    func start(api: API, roomName: String, source: WorkoutVideoSource) async {
+        status = "Connecting…"
         do {
             let credential: RoomCredential = try await api.request("twilio/video-token", method: "POST", body: ["roomName": roomName])
             let micAllowed = await AVAudioApplication.requestRecordPermission()
-            let device = CameraSource.captureDevice(position: .front)
-            let cameraAllowed = if device != nil { await AVCaptureDevice.requestAccess(for: .video) } else { false }
+            let cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
             guard !Task.isCancelled else { return }
             if micAllowed { audio = LocalAudioTrack(options: nil, enabled: true, name: "microphone") }
-            if cameraAllowed, let device,
-               let source = CameraSource(options: CameraSourceOptions { _ in }, delegate: nil) {
-                camera = source
-                video = LocalVideoTrack(source: source, enabled: true, name: "camera")
-                video?.addRenderer(localView)
-                localView.shouldMirror = true
-                source.startCapture(device: device) { [weak self] _, _, error in
-                    if let error {
-                        DispatchQueue.main.async { self?.status = error.localizedDescription }
-                    }
-                }
-            }
+            if cameraAllowed { video = LocalVideoTrack(source: source, enabled: true, name: "camera") }
             cameraAvailable = video != nil
             videoEnabled = cameraAvailable
             muted = audio == nil
@@ -71,11 +74,11 @@ final class CallController: NSObject, ObservableObject, RoomDelegate, RemotePart
     func stop() {
         room?.disconnect()
         room = nil
-        camera?.stopCapture()
-        camera = nil
-        video?.removeRenderer(localView)
         video = nil
         audio = nil
+        hasPeer = false
+        cameraAvailable = false
+        videoEnabled = false
         display(nil)
     }
 
@@ -111,7 +114,7 @@ final class CallController: NSObject, ObservableObject, RoomDelegate, RemotePart
     }
 
     func participantDidDisconnect(room: Room, participant: RemoteParticipant) {
-        if room == self.room { status = "The other person left."; display(nil) }
+        if room == self.room { hasPeer = false; status = "Waiting for your friend to reconnect…"; display(nil) }
     }
 
     private func observe(_ participant: RemoteParticipant) {
@@ -137,44 +140,8 @@ final class CallController: NSObject, ObservableObject, RoomDelegate, RemotePart
     }
 }
 
-private struct CallVideoSurface: UIViewRepresentable {
+struct CallVideoSurface: UIViewRepresentable {
     let view: VideoView
     func makeUIView(context: Context) -> VideoView { view }
     func updateUIView(_ uiView: VideoView, context: Context) {}
-}
-
-struct TrainingVideoPanel: View {
-    let api: API
-    let room: String
-    @State private var retry = 0
-    @StateObject private var controller = CallController()
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack(alignment: .bottomTrailing) {
-                CallVideoSurface(view: controller.remoteView).background(.black)
-                if controller.videoEnabled {
-                    CallVideoSurface(view: controller.localView)
-                        .frame(width: 65, height: 86).clipShape(.rect(cornerRadius: 8)).padding(8)
-                }
-            }
-            .frame(height: 170)
-            .clipShape(.rect(cornerRadius: 13))
-            Text(controller.status).font(.caption).multilineTextAlignment(.center)
-            HStack {
-                Button(controller.muted ? "Unmute" : "Mute", systemImage: controller.muted ? "mic.slash" : "mic") {
-                    controller.toggleMute()
-                }
-                if controller.cameraAvailable {
-                    Button(controller.videoEnabled ? "Camera off" : "Camera on",
-                           systemImage: controller.videoEnabled ? "video" : "video.slash") { controller.toggleCamera() }
-                }
-                Button("Reconnect", systemImage: "arrow.clockwise") { controller.stop(); retry += 1 }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-        }
-        .task(id: retry) { await controller.start(api: api, roomName: room) }
-        .onDisappear { controller.stop() }
-    }
 }

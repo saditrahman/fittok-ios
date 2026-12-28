@@ -80,18 +80,24 @@ struct PhotoPostScreen: View {
             PhotosPicker(selection: $selection, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) {
                 Label(selection.isEmpty ? "Choose 2–10 photos" : "\(selection.count) selected", systemImage: "photo.on.rectangle")
             }
-            TextField("Title", text: $title)
-            TextField("Caption", text: $caption)
-            TextField("Overlay text", text: $overlay)
-            TextField("Sticker", text: $sticker)
-            Picker("Filter", selection: $filter) {
-                ForEach(["none", "vivid", "warm", "mono"], id: \.self) { Text($0.capitalized) }
+            Section("Post details") {
+                FitInput(title: "Title") { TextField("Name your slideshow", text: $title) }
+                FitInput(title: "Caption") { TextField("Add a caption", text: $caption, axis: .vertical).lineLimit(1...5) }
+            }
+            Section("Appearance") {
+                FitInput(title: "Overlay text") { TextField("Optional", text: $overlay) }
+                FitInput(title: "Sticker") { TextField("Optional", text: $sticker) }
+                Picker("Filter", selection: $filter) {
+                    ForEach(["none", "vivid", "warm", "mono"], id: \.self) { Text($0.capitalized) }
+                }
             }
             Toggle("Private post", isOn: $privatePost)
             Button(busy ? "Uploading…" : "Post slideshow") { Task { await publish() } }
+                .fitFormAction()
                 .disabled(busy || selection.count < 2 || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if let status { Text(status) }
         }
+        .fitForm()
         .navigationTitle("Photo slideshow")
     }
 

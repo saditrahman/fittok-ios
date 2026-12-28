@@ -48,10 +48,50 @@ struct FitButton: ButtonStyle {
 }
 
 extension View {
+    func fitForm() -> some View {
+        self.scrollContentBackground(.hidden)
+            .background(FitPalette.cream)
+            .environment(\.defaultMinListRowHeight, 48)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    func fitFormAction() -> some View {
+        self.buttonStyle(FitButton())
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
     func fitField() -> some View {
         self.padding(.horizontal, 13).padding(.vertical, 13)
             .background(FitPalette.cream, in: .rect(cornerRadius: 13))
             .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(FitPalette.line))
+    }
+}
+
+struct FitInput<Content: View>: View {
+    let title: String
+    var count: Int? = nil
+    var limit: Int? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let count, let limit {
+                    Spacer()
+                    Text("\(count)/\(limit)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(count > limit ? FitPalette.error : FitPalette.muted)
+                        .accessibilityLabel("\(count) of \(limit) characters")
+                }
+            }
+            content().accessibilityLabel(title)
+        }
+        .padding(.vertical, 3)
+        .foregroundStyle(FitPalette.ink)
     }
 }
 
@@ -85,10 +125,12 @@ struct ActivityCard<Detail: View>: View {
 }
 
 struct FitTokRoot: View {
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var session: Session
     @State private var selected = Destination.feed
     @State private var paths: [Destination: NavigationPath] = [:]
     @State private var protectedStackVersion = 0
+    @State private var feedRevision = 0
     private let primaryTabs: [Destination] = [.feed, .calories, .create, .chat, .more]
     @StateObject private var live = LiveSessions()
     @ObservedObject private var push = ApplePush.shared
@@ -98,6 +140,8 @@ struct FitTokRoot: View {
     enum Destination: String, CaseIterable, Identifiable {
         case feed = "Feed", calories = "Calories", chat = "Chat", profile = "Profile"
         case create = "Create", run = "Run", gym = "eGYM", more = "More", training = "Training"
+        case sleep = "Sleep tracker"
+        case recipes = "Recipes", workouts = "Workout history", notifications = "Notifications"
         var id: Self { self }
 
         var icon: String {
@@ -111,6 +155,10 @@ struct FitTokRoot: View {
             case .gym: return "flame"
             case .more: return "ellipsis"
             case .training: return "chart.bar.xaxis"
+            case .sleep: return "moon.stars"
+            case .recipes: return "book.closed"
+            case .workouts: return "list.bullet.rectangle"
+            case .notifications: return "bell"
             }
         }
     }
@@ -132,19 +180,23 @@ struct FitTokRoot: View {
             }
         }
         .id(protectedStackVersion)
-        .onChange(of: session.token) { previous, token in
-            if previous != nil && previous != token {
-                live.connect(token)
-                runTracker.reset()
-                paths = [:]
-                protectedStackVersion += 1
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: API.expiredSession).receive(on: RunLoop.main)) { notification in
-            guard let id = notification.object as? UUID else { return }
-            session.expireIfCurrent(id)
+        .onChange(of: session.sessionID) { _, _ in
+            live.connect(nil)
+            runTracker.reset()
+            paths = [:]
+            protectedStackVersion += 1
         }
         .environmentObject(live)
+        .task(id: scenePhase) {
+            if scenePhase == .active {
+                session.restoreIfNeeded()
+                await session.refreshIfNeeded()
+                await BackgroundVideoUploads.shared.reconcileInterruptedUploads()
+            }
+        }
+        .onReceive(BackgroundVideoUploads.shared.$publicationVersion.dropFirst()) { _ in
+            if BackgroundVideoUploads.shared.publishedAccount == session.trainingAccountID { feedRevision += 1 }
+        }
         .environmentObject(training)
         .onChange(of: session.trainingAccountID, initial: true) { _, account in
             training.configure(scope: account)
@@ -161,27 +213,39 @@ struct FitTokRoot: View {
             selected = .chat
         }
         .task(id: session.token) {
-            live.connect(session.token)
+            if let token = session.token {
+                await session.refreshIfNeeded()
+                guard !Task.isCancelled, session.token == token else { return }
+            }
+            live.connect(session.token, preserveWorkout: session.token != nil)
             await push.configure(session.api)
+            await session.maintainSession()
         }
-        .fullScreenCover(item: Binding(get: { live.active ?? live.inbound }, set: { _ in })) { invite in
-            if live.active?.id == invite.id {
-                SharedTrainingScreen(api: session.api, live: live, invite: invite)
-                    .environmentObject(training)
-            } else {
-                VStack(spacing: 18) {
-                    Text(invite.kind.title + " invitation").font(.title2.bold())
-                    if let name = invite.partnerName { Text("@\(name)") }
-                    Text("Camera and microphone are used when you join.")
-                    Button(live.connected ? "Accept" : "Connecting…") { live.accept(invite) }
-                        .buttonStyle(FitButton()).disabled(!live.connected)
-                    Button("Decline", role: .destructive) { live.decline(invite) }
-                }
-                .padding(24)
-                .interactiveDismissDisabled()
+        .fullScreenCover(item: $live.workout) { mode in
+            TrainingWorkoutScreen(api: session.api, mode: mode)
+                .environmentObject(live)
+                .environmentObject(training)
+        }
+        .alert("Train with a friend", isPresented: Binding(
+            get: { live.inbound != nil && live.workout == nil },
+            set: { _ in }
+        ), presenting: live.inbound) { invite in
+            Button("Decline", role: .cancel) { live.decline(invite) }
+            Button("Join with \(live.preferredExercise.rawValue)") {
+                live.accept(invite, mode: .exercise(live.preferredExercise))
+            }
+            Button("Join with outdoor run") { live.accept(invite, mode: .outdoorRun) }
+        } message: { invite in
+            Text("\(invite.partnerName ?? "A friend") invited you to train. \(invite.exercise ?? invite.kind.title). Camera and microphone may be shared after you join.")
+        }
+        .task(id: push.trainingInvitationID) {
+            if push.trainingInvitationID != nil {
+                live.refreshTraining()
+                push.consumeTrainingInvitation()
             }
         }
     }
+
 
     private func path(for tab: Destination) -> Binding<NavigationPath> {
         Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })
@@ -196,11 +260,16 @@ struct FitTokRoot: View {
         case .feed:
             FeedScreen(api: session.api, openProfile: { open(.profile, on: .feed) },
                        openRun: { open(.run, on: .feed) }, openGym: { open(.gym, on: .feed) },
-                       openTraining: { open(.training, on: .feed) })
+                       openTraining: { open(.training, on: .feed) },
+                       openShortcut: { open($0, on: .feed) }, revision: feedRevision)
+                .id(session.token)
+        case .recipes:
+            RecipesScreen(api: session.api, feedChanged: { feedRevision += 1 })
         case .more:
             MoreScreen(api: session.api, openProfile: { open(.profile, on: .more) },
                        openRun: { open(.run, on: .more) }, openGym: { open(.gym, on: .more) },
-                       openTraining: { open(.training, on: .more) })
+                       openTraining: { open(.training, on: .more) }, openSleep: { open(.sleep, on: .more) },
+                       recipesChanged: { feedRevision += 1 })
         default:
             if session.restoring {
                 ProgressView("Restoring session…")
@@ -213,10 +282,21 @@ struct FitTokRoot: View {
                 case .calories: CaloriesScreen(api: session.api)
                 case .chat: ChatScreen(api: session.api)
                 case .profile: ProfileScreen(session: session)
-                case .create: CreateScreen(api: session.api)
+                case .create:
+                    CreateScreen(api: session.api, account: session.trainingAccountID, recipePublished: {
+                        feedRevision += 1
+                        paths[.feed] = NavigationPath()
+                        selected = .feed
+                    })
                 case .run: RunScreen(api: session.api, tracker: runTracker)
                 case .gym: GymScreen(api: session.api)
                 case .training: TrainingProgressScreen(api: session.api)
+                case .workouts: WorkoutScreen(api: session.api)
+                case .notifications: NotificationsScreen(api: session.api)
+                case .sleep:
+                    if let account = session.trainingAccountID {
+                        SleepTrackerScreen(account: account).id(account)
+                    }
                 default: EmptyView()
                 }
             }
@@ -294,24 +374,80 @@ struct AccountFlow: View {
     @State private var busy = false
     @State private var message: String?
 
+    private var actionTitle: String {
+        if codeSent { return registering ? "Verify email" : "Reset password" }
+        return registering ? "Create account" : "Send reset code"
+    }
+
+    private var guidance: String {
+        if codeSent { return "Enter the code sent to \(email)." }
+        return registering ? "Choose a username and verify your email to join FitTok." :
+            "Enter your account email to get a password reset code."
+    }
+
     var body: some View {
         Form {
-            if registering && !codeSent {
-                TextField("Username", text: $username).textInputAutocapitalization(.never)
+            HStack(spacing: 14) {
+                Image(systemName: codeSent ? "envelope.open" : registering ? "person.badge.plus" : "key")
+                    .font(.title2.weight(.semibold)).foregroundStyle(FitPalette.lime)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(codeSent ? "Check your inbox" : registering ? "Join FitTok" : "Recover your account")
+                        .font(.headline).foregroundStyle(.white)
+                    Text(guidance).font(.subheadline).foregroundStyle(FitPalette.softText)
+                }
             }
-            TextField("Email", text: $email).keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never).disabled(codeSent)
-            if codeSent { TextField("Email code", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode) }
-            if registering != codeSent { SecureField("Password", text: $password).textContentType(.newPassword) }
-            Button(codeSent ? (registering ? "Verify email" : "Reset password") :
-                    (registering ? "Create account" : "Send reset code")) {
-                Task { await submit() }
+            .padding(.vertical, 10)
+            .listRowBackground(FitPalette.hero)
+            Section {
+                if registering && !codeSent {
+                    FitInput(title: "Username") {
+                        TextField("Choose a username", text: $username)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                }
+                if codeSent {
+                    FitInput(title: "Email code") {
+                        TextField("Enter code", text: $code).keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode).monospacedDigit()
+                    }
+                } else {
+                    FitInput(title: "Email address") {
+                        TextField("you@example.com", text: $email).keyboardType(.emailAddress)
+                            .textContentType(.emailAddress).textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+                if registering != codeSent {
+                    FitInput(title: registering ? "Password" : "New password") {
+                        SecureField("At least 6 characters", text: $password).textContentType(.newPassword)
+                    }
+                }
+            } footer: {
+                if registering != codeSent { Text("Use at least 6 characters.") }
             }
+            .disabled(busy)
+            if let message {
+                Label(message, systemImage: "exclamationmark.circle")
+                    .font(.subheadline).foregroundStyle(FitPalette.error)
+            }
+            Button(busy ? "Please wait…" : actionTitle) { Task { await submit() } }
+            .fitFormAction()
             .disabled(busy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      (registering && !codeSent && username.isEmpty) ||
+                      (registering && !codeSent && username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ||
                       (registering != codeSent && password.count < 6) || (codeSent && code.isEmpty))
-            if let message { Text(message).font(.subheadline) }
+            if codeSent {
+                Button("Use another email") {
+                    codeSent = false
+                    pendingID = nil
+                    message = nil
+                    password = ""
+                    code = ""
+                }
+                .disabled(busy)
+            }
         }
+        .fitForm()
         .navigationTitle(registering ? "Create account" : "Reset password")
     }
 
@@ -324,17 +460,17 @@ struct AccountFlow: View {
             if registering {
                 if let pendingID {
                     let result: Authentication = try await session.api.request("auth/verify-email", method: "POST",
-                        body: ["pendingId": pendingID, "code": code])
+                        body: ["pendingId": pendingID, "code": code, "persistentSession": "true"])
                     try await session.accept(result)
                     dismiss()
                 } else {
                     let result: Authentication = try await session.api.request("auth/register", method: "POST",
-                        body: ["email": address, "username": username, "password": password])
+                        body: ["email": address, "username": username, "password": password, "persistentSession": "true"])
                     if let pending = result.pendingId {
                         pendingID = pending
                         codeSent = true
                         password = ""
-                        message = "Check your email for the verification code."
+                        message = nil
                     } else {
                         try await session.accept(result)
                         dismiss()
@@ -348,7 +484,7 @@ struct AccountFlow: View {
                 let _: ServerMessage = try await session.api.request("auth/forgot-password", method: "POST",
                     body: ["email": address])
                 codeSent = true
-                message = "Check your email for a reset code."
+                message = nil
             }
         } catch { message = error.localizedDescription }
     }

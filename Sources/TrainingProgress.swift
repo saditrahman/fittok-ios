@@ -170,15 +170,27 @@ private struct TrainingGoalsEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Run distance in km", value: $goals.distanceKm, format: .number).keyboardType(.decimalPad)
-                TextField("Number of sessions", value: $goals.sessions, format: .number).keyboardType(.numberPad)
-                TextField("Training minutes", value: $goals.minutes, format: .number).keyboardType(.numberPad)
-                Text("Weekly targets reset automatically at the start of your calendar week. Targets are saved on this iPhone.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Section {
+                    LabeledContent("Run distance") {
+                        TextField("Distance", value: $goals.distanceKm, format: .number).keyboardType(.decimalPad)
+                        Text("km")
+                    }
+                    LabeledContent("Sessions") {
+                        TextField("Sessions", value: $goals.sessions, format: .number).keyboardType(.numberPad)
+                    }
+                    LabeledContent("Training time") {
+                        TextField("Duration", value: $goals.minutes, format: .number).keyboardType(.numberPad)
+                        Text("min")
+                    }
+                } footer: {
+                    Text("Weekly targets reset at the start of your calendar week and are saved on this iPhone.")
+                }
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
                 if let error { Text(error).foregroundStyle(FitPalette.error) }
             }
+            .fitForm()
             .navigationTitle("Edit weekly goals")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
