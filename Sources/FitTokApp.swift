@@ -408,6 +408,7 @@ struct FeedScreen: View {
     @State private var error: String?
     @State private var loading = true
     @State private var loadID = UUID()
+    @State private var viewer: User?
 
     private enum FeedItem: Identifiable {
         case video(Video), recipe(RecipeEntry)
@@ -440,8 +441,20 @@ struct FeedScreen: View {
                 HStack {
                     FitWordmark()
                     Spacer()
-                    Button(api.token == nil ? "Sign in" : "Profile",
-                           systemImage: api.token == nil ? "person" : "person.crop.circle", action: openProfile)
+                    Button(action: openProfile) {
+                        HStack(spacing: 7) {
+                            if api.token != nil {
+                                AsyncImage(url: viewer?.avatar) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else { Image(systemName: "person.crop.circle").resizable().scaledToFit().padding(2) }
+                                }
+                                .frame(width: 25, height: 25).clipShape(Circle())
+                            } else {
+                                Image(systemName: "person")
+                            }
+                            Text(api.token == nil ? "Sign in" : "Profile")
+                        }
+                    }
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 13).padding(.vertical, 9)
                         .background(.white, in: Capsule())
@@ -491,6 +504,7 @@ struct FeedScreen: View {
         .background(FitPalette.cream)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: revision) { await load() }
+        .task(id: api.token) { await loadViewer() }
         .refreshable { await load() }
     }
 
@@ -499,7 +513,9 @@ struct FeedScreen: View {
             ? [.recipes] : [.sleep, .recipes, .workouts, .notifications]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
             ForEach(destinations) { destination in
-                NavigationLink(value: destination) {
+                NavigationLink {
+                    shortcut(destination)
+                } label: {
                     Label(destination.rawValue, systemImage: destination.icon)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.ink)
@@ -510,6 +526,22 @@ struct FeedScreen: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    @ViewBuilder private func shortcut(_ destination: FitTokRoot.Destination) -> some View {
+        switch destination {
+        case .sleep:
+            if let account = api.accountID, !account.isEmpty { SleepTrackerScreen(account: account) }
+            else { SignInScreen(session: Session()) }
+        case .recipes:
+            RecipesScreen(api: api, feedChanged: {})
+        case .workouts:
+            WorkoutScreen(api: api)
+        case .notifications:
+            NotificationsScreen(api: api)
+        default:
+            EmptyView()
         }
     }
 
@@ -578,6 +610,13 @@ struct FeedScreen: View {
         guard !Task.isCancelled, loadID == id else { return }
         if !failed.isEmpty { error = "Couldn’t load \(failed.joined(separator: " or "))." }
         loading = false
+    }
+
+    private func loadViewer() async {
+        guard api.token != nil else { viewer = nil; return }
+        let result: Authentication? = try? await api.request("auth/me")
+        guard !Task.isCancelled else { return }
+        viewer = result?.user
     }
 }
 
