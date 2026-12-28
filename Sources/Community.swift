@@ -512,13 +512,17 @@ struct MoreScreen: View {
     let recipesChanged: () -> Void
     @State private var viewer: User?
     @StateObject private var runTracker = RunTracker()
+    @State private var route: Route?
+
+    private enum Route: String, Identifiable {
+        case profile, progress, run, gym, sleep
+        var id: String { rawValue }
+    }
 
     var body: some View {
         List {
             Section {
-                NavigationLink {
-                    ProfileScreen(session: session)
-                } label: {
+                Button { route = .profile } label: {
                     HStack(spacing: 13) {
                         AsyncImage(url: viewer?.avatar) { phase in
                             if let image = phase.image { image.resizable().scaledToFill() }
@@ -539,16 +543,17 @@ struct MoreScreen: View {
                     .padding(15)
                     .background(FitPalette.hero, in: .rect(cornerRadius: 20))
                 }
+                .contentShape(Rectangle())
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
             Section("Training") {
-                NavigationLink { TrainingProgressScreen(api: api) } label: { Label("Training progress", systemImage: "chart.bar.xaxis") }
-                NavigationLink { RunScreen(api: api, tracker: runTracker) } label: { Label("Track a run", systemImage: "figure.run") }
-                NavigationLink { GymScreen(api: api) } label: { Label("eGYM", systemImage: "figure.strengthtraining.traditional") }
+                actionRow("Training progress", icon: "chart.bar.xaxis", route: .progress)
+                actionRow("Track a run", icon: "figure.run", route: .run)
+                actionRow("eGYM", icon: "figure.strengthtraining.traditional", route: .gym)
                 if let account = api.accountID, !account.isEmpty {
-                    NavigationLink { SleepTrackerScreen(account: account) } label: { Label("Sleep tracker", systemImage: "moon.stars") }
+                    actionRow("Sleep tracker", icon: "moon.stars", route: .sleep)
                 }
                 if api.token != nil { entry("Workout history", icon: "chart.bar") { WorkoutScreen(api: api) } }
             }
@@ -578,6 +583,29 @@ struct MoreScreen: View {
         .background(FitPalette.cream)
         .navigationTitle("More")
         .task(id: api.token) { await loadViewer() }
+        .navigationDestination(item: $route) { destination in
+            switch destination {
+            case .profile: ProfileScreen(session: session)
+            case .progress: TrainingProgressScreen(api: api)
+            case .run: RunScreen(api: api, tracker: runTracker)
+            case .gym: GymScreen(api: api)
+            case .sleep:
+                if let account = api.accountID { SleepTrackerScreen(account: account) }
+                else { Text("Sign in to use Sleep tracker") }
+            }
+        }
+    }
+
+    private func actionRow(_ title: String, icon: String, route: Route) -> some View {
+        Button { self.route = route } label: {
+            HStack {
+                Label(title, systemImage: icon)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func loadViewer() async {
