@@ -499,7 +499,7 @@ struct FeedScreen: View {
             ? [.recipes] : [.sleep, .recipes, .workouts, .notifications]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
             ForEach(destinations) { destination in
-                Button { openShortcut(destination) } label: {
+                NavigationLink(value: destination) {
                     Label(destination.rawValue, systemImage: destination.icon)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.ink)

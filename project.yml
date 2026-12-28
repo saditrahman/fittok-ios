@@ -19,6 +19,7 @@ targets:
         product: SocketIO
       - package: TwilioVideo
         product: TwilioVideo
+      - target: SleepWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.fittok.mobile.ios
@@ -35,6 +36,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: FitTok uses the camera to count exercise repetitions and share your video during calls.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_NSFaceIDUsageDescription: FitTok uses Face ID to unlock your signed-in account on this iPhone.
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_NSMotionUsageDescription: FitTok uses motion to count steps during runs.
         SWIFT_VERSION: "5.0"
   SleepWidgets:
