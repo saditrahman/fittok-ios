@@ -412,11 +412,25 @@ struct FeedScreen: View {
     @State private var presentedRoute: LocalRoute?
     @StateObject private var localRunTracker = RunTracker()
 
-    private enum LocalRoute: Hashable, Identifiable {
+    private enum LocalRoute: Identifiable {
         case search
         case training, run, gym, sleep, recipes, workouts, notifications
+        case video(Video), recipe(RecipeEntry)
 
-        var id: Self { self }
+        var id: String {
+            switch self {
+            case .search: return "search"
+            case .training: return "training"
+            case .run: return "run"
+            case .gym: return "gym"
+            case .sleep: return "sleep"
+            case .recipes: return "recipes"
+            case .workouts: return "workouts"
+            case .notifications: return "notifications"
+            case .video(let video): return "video/\(video.id)"
+            case .recipe(let recipe): return "recipe/\(recipe.id)"
+            }
+        }
 
         init?(rawValue destination: FitTokRoot.Destination) {
             switch destination {
@@ -499,16 +513,12 @@ struct FeedScreen: View {
                 ForEach(posts) { post in
                     switch post {
                     case .video(let video):
-                        NavigationLink {
-                            PostDetail(api: api, video: video, url: URL.fitTokMedia(video.videoUrl))
-                        } label: {
+                        Button { presentedRoute = .video(video) } label: {
                             VideoCard(video: video)
                         }
                         .buttonStyle(.plain)
                     case .recipe(let recipe):
-                        NavigationLink {
-                            RecipeDetails(api: api, recipe: recipe, refresh: { Task { await load() } })
-                        } label: {
+                        Button { presentedRoute = .recipe(recipe) } label: {
                             RecipeFeedCard(recipe: recipe)
                         }
                         .buttonStyle(.plain)
@@ -616,6 +626,10 @@ struct FeedScreen: View {
             WorkoutScreen(api: api)
         case .notifications:
             NotificationsScreen(api: api)
+        case .video(let video):
+            PostDetail(api: api, video: video, url: URL.fitTokMedia(video.videoUrl))
+        case .recipe(let recipe):
+            RecipeDetails(api: api, recipe: recipe, refresh: { Task { await load() } })
         }
     }
 
