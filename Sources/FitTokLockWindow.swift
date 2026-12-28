@@ -31,6 +31,9 @@ struct FitTokLockWindow: UIViewRepresentable {
 
     func makeUIView(context: Context) -> Anchor {
         let anchor = Anchor()
+        // This view only observes the hosting window so the Face ID shield can
+        // attach to the scene. It must never participate in touch handling.
+        anchor.isUserInteractionEnabled = false
         anchor.coordinator = context.coordinator
         return anchor
     }
