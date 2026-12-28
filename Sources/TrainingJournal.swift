@@ -1,13 +1,14 @@
 import Foundation
 
 enum TrainingSport: String, Codable, CaseIterable, Identifiable {
-    case run, strength
+    case run, strength, cardio
     var id: Self { self }
 
     var title: String {
         switch self {
         case .run: return "Run"
         case .strength: return "Strength"
+        case .cardio: return "Cardio"
         }
     }
 
@@ -15,6 +16,7 @@ enum TrainingSport: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .run: return "figure.run"
         case .strength: return "dumbbell"
+        case .cardio: return "bicycle"
         }
     }
 }
@@ -111,6 +113,7 @@ struct TrainingJournal: Codable {
     var runs: [String: RecordedRun] = [:]
     var draft: RunDraft?
     var cachedWorkouts: [Workout]?
+    var cameraDraft: TrainingWorkoutDraft?
 
     static func load(from url: URL) throws -> Self {
         guard FileManager.default.fileExists(atPath: url.path) else { return Self() }
@@ -147,7 +150,8 @@ struct TrainingWeek {
         (0..<7).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: interval.start) else { return nil }
             let sessions = workouts.filter { $0.activityDate.map { calendar.isDate($0, inSameDayAs: day) } == true }
-            return TrainingDay(date: day, runMinutes: minutes(sessions, .run), strengthMinutes: minutes(sessions, .strength))
+            return TrainingDay(date: day, runMinutes: minutes(sessions, .run), strengthMinutes: minutes(sessions, .strength),
+                               cardioMinutes: minutes(sessions, .cardio))
         }
     }
 
@@ -160,6 +164,7 @@ struct TrainingDay: Identifiable {
     let date: Date
     let runMinutes: Double
     let strengthMinutes: Double
+    let cardioMinutes: Double
     var id: Date { date }
 }
 
@@ -174,7 +179,7 @@ struct TrainingRecords {
         longestSession = workouts.filter { $0.seconds > 0 }.max { $0.seconds < $1.seconds }
         mostReps = workouts.filter { $0.sport == .strength && $0.repetitions > 0 }.max { $0.repetitions < $1.repetitions }
         fastestKilometre = workouts.compactMap { workout -> (Workout, RunSplit)? in
-            guard let split = runs[workout.id]?.splits.filter(\.qualifiesForRecord).min(by: { $0.seconds < $1.seconds }) else { return nil }
+            guard workout.sport == .run, let split = runs[workout.id]?.splits.filter(\.qualifiesForRecord).min(by: { $0.seconds < $1.seconds }) else { return nil }
             return (workout, split)
         }.min { $0.1.seconds < $1.1.seconds }
     }

@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import ImageIO
 
 struct RecipeEntry: Decodable, Identifiable {
     struct Ingredient: Codable {
@@ -14,13 +16,59 @@ struct RecipeEntry: Decodable, Identifiable {
     let author: User?
     let comments: [VideoComment]?
     let calories: Double?
+    let createdAt: String?
     var id: String { _id }
 }
 
-private struct RecipePage: Decodable { let recipes: [RecipeEntry] }
+struct RecipePage: Decodable { let recipes: [RecipeEntry] }
+
+struct RecipeFeedCard: View {
+    let recipe: RecipeEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.aspectRatio(1.78, contentMode: .fit)
+                .overlay {
+                    GeometryReader { proxy in
+                        AsyncImage(url: URL.fitTokMedia(recipe.image?.absoluteString)) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Image(systemName: "fork.knife").font(.largeTitle)
+                                .foregroundStyle(FitPalette.muted)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(FitPalette.mint)
+                        }
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    Label("Recipe", systemImage: "fork.knife")
+                        .font(.caption.bold()).foregroundStyle(.white)
+                        .padding(10).background(FitPalette.ink.opacity(0.85), in: Capsule())
+                        .padding(12)
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.title).font(.headline).foregroundStyle(FitPalette.ink).lineLimit(2)
+                HStack {
+                    if let author = recipe.author?.displayName ?? recipe.author?.username { Text(author) }
+                    if let calories = recipe.calories, calories > 0 { Text("\(calories.formatted()) kcal") }
+                }
+                .font(.subheadline).foregroundStyle(FitPalette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+        }
+        .background(.white, in: .rect(cornerRadius: 20))
+        .clipShape(.rect(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(FitPalette.line))
+        .accessibilityElement(children: .combine)
+    }
+}
 
 struct RecipesScreen: View {
     let api: API
+    let feedChanged: () -> Void
     @State private var revision = 0
 
     var body: some View {
@@ -29,19 +77,24 @@ struct RecipesScreen: View {
             return result.recipes
         }) { recipe in
             NavigationLink(recipe.title) {
-                RecipeDetails(api: api, recipe: recipe, refresh: { revision += 1 })
+                RecipeDetails(api: api, recipe: recipe, refresh: refresh)
             }
         }
         .id(revision)
         .toolbar {
             if api.token != nil {
                 NavigationLink {
-                    RecipeEditor(api: api, recipe: nil, saved: { revision += 1 })
+                    RecipeEditor(api: api, recipe: nil, saved: refresh)
                 } label: {
                     Label("New recipe", systemImage: "plus")
                 }
             }
         }
+    }
+
+    private func refresh() {
+        revision += 1
+        feedChanged()
     }
 }
 
@@ -144,9 +197,10 @@ private struct RecipeDraft: Encodable {
     let title: String
     let description: String
     let ingredients: [RecipeEntry.Ingredient]
-    let image: String
     let calories: Double
 }
+
+private struct RecipeSaveResult: Decodable { let _id: String }
 
 struct RecipeEditor: View {
     @Environment(\.dismiss) private var dismiss
@@ -155,7 +209,11 @@ struct RecipeEditor: View {
     let saved: () -> Void
     @State private var title = ""
     @State private var description = ""
-    @State private var image = ""
+    @State private var selection: PhotosPickerItem?
+    @State private var photo: Data?
+    @State private var loadingPhoto = false
+    @State private var uploadProgress: Double?
+    @State private var postID = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(24)).lowercased()
     @State private var ingredients = ""
     @State private var calories = 0.0
     @State private var error: String?
@@ -163,26 +221,51 @@ struct RecipeEditor: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $title)
-            TextField("Description", text: $description, axis: .vertical)
-            if recipe == nil {
-                TextField("HTTPS image URL", text: $image).keyboardType(.URL).textInputAutocapitalization(.never)
+            Section("Recipe details") {
+                FitInput(title: "Title") { TextField("Name your recipe", text: $title) }
+                FitInput(title: "Description") {
+                    TextField("Describe the dish and preparation", text: $description, axis: .vertical).lineLimit(2...8)
+                }
             }
-            TextField("Calories", value: $calories, format: .number).keyboardType(.decimalPad)
-            TextField("Ingredients (one per line)", text: $ingredients, axis: .vertical).lineLimit(3...8)
-                .disabled(recipe != nil)
-            Button(busy ? "Saving…" : "Save recipe") { Task { await save() } }
-                .disabled(busy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          ingredients.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          (recipe == nil && URL(string: image)?.scheme != "https"))
+            if recipe == nil {
+                PhotosPicker(selection: $selection, matching: .images) {
+                    Label(photo == nil ? "Choose recipe photo" : "Replace photo", systemImage: "photo")
+                }
+                Text("Your recipe and photo will appear in the public feed.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if loadingPhoto { ProgressView("Preparing photo…") }
+                if let photo, let preview = UIImage(data: photo) {
+                    Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 240)
+                        .accessibilityLabel("Recipe photo preview")
+                }
+            }
+            Section("Nutrition and ingredients") {
+                LabeledContent("Calories") {
+                    TextField("Calories", value: $calories, format: .number).keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing).monospacedDigit()
+                    Text("kcal")
+                }
+                FitInput(title: "Ingredients") {
+                    TextField("One ingredient per line", text: $ingredients, axis: .vertical).lineLimit(3...8)
+                        .disabled(recipe != nil)
+                }
+            }
+            Button(busy ? "Saving…" : (recipe == nil ? "Publish recipe" : "Save recipe")) { Task { await save() } }
+                .fitFormAction()
+                .disabled(loadingPhoto || (recipe == nil && photo == nil) || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          ingredients.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let uploadProgress { ProgressView(value: uploadProgress) }
             if let error { Text(error).foregroundStyle(.red) }
         }
+        .disabled(busy)
+        .navigationBarBackButtonHidden(busy)
+        .fitForm()
         .navigationTitle(recipe == nil ? "New recipe" : "Edit recipe")
+        .task(id: selection) { await preparePhoto(selection) }
         .onAppear {
             if let recipe {
                 title = recipe.title
                 description = recipe.description ?? ""
-                image = recipe.image?.absoluteString ?? ""
                 ingredients = recipe.ingredients?.map(\.name).joined(separator: "\n") ?? ""
                 calories = recipe.calories ?? 0
             }
@@ -191,18 +274,54 @@ struct RecipeEditor: View {
 
     private func save() async {
         guard !busy else { return }
-        busy = true; defer { busy = false }
+        busy = true
+        error = nil
+        defer { busy = false; uploadProgress = nil }
         do {
             let items = recipe?.ingredients ?? ingredients.split(whereSeparator: \.isNewline)
                 .map { RecipeEntry.Ingredient(name: String($0).trimmingCharacters(in: .whitespaces)) }
                 .filter { !$0.name.isEmpty }
-            let draft = RecipeDraft(title: title, description: description, ingredients: items, image: image, calories: calories)
-            let endpoint = recipe.map { "recipes/\($0.id)" } ?? "recipes"
-            let _: RecipeEntry = try await api.request(endpoint, method: recipe == nil ? "POST" : "PUT",
-                payload: JSONEncoder().encode(draft))
+            guard !items.isEmpty, items.count <= 40, items.allSatisfy({ $0.name.count <= 150 }),
+                  title.count <= 100, description.count <= 2000, (0...10000).contains(calories) else {
+                throw APIError(message: "Use up to 100 characters for the title, 2,000 for the description, and 40 ingredients. Calories must be between 0 and 10,000.")
+            }
+            let draft = RecipeDraft(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    description: description, ingredients: items, calories: calories)
+            let payload = try JSONEncoder().encode(draft)
+            if let recipe {
+                let _: RecipeSaveResult = try await api.request("recipes/\(recipe.id)", method: "PUT", payload: payload)
+            } else if let photo {
+                uploadProgress = 0
+                let _: RecipeSaveResult = try await api.uploadFile("recipes/upload", field: "photo", filename: "recipe.jpg",
+                    mime: "image/jpeg", file: photo, fields: ["draft": String(decoding: payload, as: UTF8.self), "postId": postID],
+                    progress: { value in Task { @MainActor in if busy { uploadProgress = value } } })
+            } else { return }
             dismiss()
             saved()
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func preparePhoto(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        loadingPhoto = true
+        photo = nil
+        error = nil
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 1600,
+                  ] as CFDictionary),
+                  let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.85), jpeg.count <= 5 * 1024 * 1024 else {
+                throw APIError(message: "This photo could not be prepared. Choose another image.")
+            }
+            guard !Task.isCancelled else { return }
+            photo = jpeg
+        } catch where !Task.isCancelled { self.error = error.localizedDescription }
+        catch {}
+        if !Task.isCancelled { loadingPhoto = false }
     }
 }
 
@@ -282,8 +401,12 @@ struct SharedAchievementScreen: View {
 
     var body: some View {
         Form {
-            TextField("Share link or code", text: $link).textInputAutocapitalization(.never)
-            Button("Open achievement") { Task { await openShare() } }.disabled(busy || link.isEmpty)
+            FitInput(title: "Share link or code") {
+                TextField("Paste a FitTok link or code", text: $link)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            Button("Open achievement") { Task { await openShare() } }
+                .fitFormAction().disabled(busy || link.isEmpty)
             if let status { Text(status) }
             if let result {
                 Section(result.title) {
@@ -295,6 +418,7 @@ struct SharedAchievementScreen: View {
                 }
             }
         }
+        .fitForm()
         .navigationTitle("Shared achievement")
     }
 

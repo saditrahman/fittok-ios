@@ -97,6 +97,23 @@ final class TrainingLibrary: ObservableObject {
         try update { $0.draft = draft }
     }
 
+    func saveCameraDraft(_ draft: TrainingWorkoutDraft?) throws {
+        try update { $0.cameraDraft = draft }
+    }
+
+    func completeCameraDraft(_ draft: TrainingWorkoutDraft, workout: Workout) throws {
+        guard journal.cameraDraft?.id == draft.id else { return }
+        let updated = [workout] + workouts.filter { $0.id != workout.id }
+        try update {
+            if !draft.route.samples.isEmpty { $0.runs[workout.id] = draft.route }
+            $0.cachedWorkouts = updated
+            $0.cameraDraft = nil
+        }
+        revision += 1
+        loading = false
+        workouts = updated
+    }
+
     func completeDraft(_ draft: RunDraft, workout: Workout) throws {
         guard journal.draft?.id == draft.id else { return }
         let updated = [workout] + workouts.filter { $0.id != workout.id }

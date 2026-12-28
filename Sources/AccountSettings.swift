@@ -13,6 +13,8 @@ struct AccountSettingsScreen: View {
     @State private var busy = false
     @State private var confirm = false
     @State private var message: String?
+    @State private var faceIDMessage: String?
+    @State private var settingFaceID = false
 
     private enum Action: String, CaseIterable {
         case username = "Username", email = "Email", password = "Password", delete = "Delete account"
@@ -20,34 +22,100 @@ struct AccountSettingsScreen: View {
 
     var body: some View {
         Form {
-            Picker("Update", selection: $action) {
-                ForEach(Action.allCases, id: \.self) { Text($0.rawValue) }
+            if session.faceIDEnabled || FaceIDUnlock.isAvailable {
+                Section {
+                    Toggle("Unlock with Face ID", systemImage: "faceid", isOn: Binding(
+                        get: { session.faceIDEnabled },
+                        set: { enabled in Task { await setFaceID(enabled) } }
+                    ))
+                    .disabled(settingFaceID)
+                    if let faceIDMessage { Text(faceIDMessage).font(.footnote) }
+                } header: {
+                    Text("App lock")
+                } footer: {
+                    Text("Require Face ID or your iPhone passcode when you return to FitTok.")
+                }
             }
-            .onChange(of: action) { _, _ in
-                value = ""; password = ""; code = ""; sent = false; message = nil
+            Section("Account details") {
+                Picker("Update", selection: $action) {
+                    ForEach(Action.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .onChange(of: action) { _, _ in
+                    value = ""; password = ""; code = ""; sent = false; message = nil
+                }
+                if action != .email {
+                    FitInput(title: "Current password") {
+                        SecureField("Enter your password", text: $password).textContentType(.password)
+                    }
+                }
+                updateFields
             }
             .disabled(busy)
-            if action != .email { SecureField("Current password", text: $password) }
-            switch action {
-            case .username: TextField("New username", text: $value).textInputAutocapitalization(.never)
-            case .email:
-                TextField("New email", text: $value).keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never).disabled(sent)
-                if sent { TextField("Verification code", text: $code).textContentType(.oneTimeCode).keyboardType(.numberPad) }
-            case .password: SecureField("New password", text: $value).textContentType(.newPassword)
-            case .delete: Text("Deleting your FitTok account is permanent.")
+            if let message { Text(message).font(.subheadline) }
+            if action == .delete {
+                Button("Delete account", systemImage: "trash", role: .destructive) { confirm = true }
+                    .disabled(busy || password.isEmpty)
+            } else {
+                Button(busy ? "Please wait…" : label) { Task { await submit() } }
+                    .fitFormAction()
+                    .disabled(busy || (action != .email && password.isEmpty) ||
+                              (action == .password ? value.count < 6 : value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ||
+                              (sent && code.isEmpty))
             }
-            Button(label, role: action == .delete ? .destructive : nil) {
-                if action == .delete { confirm = true }
-                else { Task { await submit() } }
-            }
-            .disabled(busy || (action != .email && password.isEmpty) ||
-                      (action != .delete && value.isEmpty) || (sent && code.isEmpty))
-            if let message { Text(message) }
         }
+        .fitForm()
         .navigationTitle("Account settings")
         .confirmationDialog("Permanently delete your account?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Delete account", role: .destructive) { Task { await submit() } }
+        }
+    }
+
+    @ViewBuilder private var updateFields: some View {
+        switch action {
+        case .username:
+            FitInput(title: "New username") {
+                TextField("Choose a username", text: $value)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+        case .email:
+            FitInput(title: "New email address") {
+                TextField("you@example.com", text: $value)
+                    .textContentType(.emailAddress).keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(sent)
+            }
+            if sent {
+                FitInput(title: "Verification code") {
+                    TextField("Enter code", text: $code).textContentType(.oneTimeCode).keyboardType(.numberPad)
+                }
+                Button("Change email address") { sent = false; code = ""; message = nil }
+            }
+        case .password:
+            FitInput(title: "New password") {
+                SecureField("At least 6 characters", text: $value).textContentType(.newPassword)
+            }
+        case .delete:
+            Label("Deleting your FitTok account is permanent.", systemImage: "exclamationmark.triangle")
+                .font(.subheadline).foregroundStyle(FitPalette.error)
+        }
+    }
+
+    private func setFaceID(_ enabled: Bool) async {
+        guard !settingFaceID else { return }
+        faceIDMessage = nil
+        guard enabled else {
+            session.faceIDEnabled = false
+            return
+        }
+        settingFaceID = true
+        defer { settingFaceID = false }
+        let id = session.sessionID
+        do {
+            try await FaceIDUnlock.enable()
+            if session.sessionID == id && session.token != nil { session.faceIDEnabled = true }
+        } catch let error as APIError {
+            faceIDMessage = error.message
+        } catch {
+            faceIDMessage = "Face ID setup did not finish. Try again."
         }
     }
 
@@ -132,15 +200,29 @@ struct NutritionPreferencesScreen: View {
 
     var body: some View {
         Form {
-            Picker("Diet", selection: $values.diet) {
-                ForEach(["none", "halal", "kosher", "vegan", "vegetarian"], id: \.self) { Text($0.capitalized) }
+            Section {
+                Picker("Diet", selection: $values.diet) {
+                    ForEach(["none", "halal", "kosher", "vegan", "vegetarian"], id: \.self) { Text($0.capitalized) }
+                }
+                Picker("Goal", selection: $values.goal) {
+                    ForEach(["loss", "maintain", "gain"], id: \.self) { Text($0.capitalized) }
+                }
+                LabeledContent("Daily calories") {
+                    TextField("Goal", value: $values.caloriePreference, format: .number.grouping(.never))
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing).monospacedDigit()
+                    Text("kcal").foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Nutrition goals")
+            } footer: {
+                if !(800...10000).contains(values.caloriePreference) {
+                    Text("Enter a goal between 800 and 10,000 kcal.").foregroundStyle(FitPalette.error)
+                }
             }
-            Picker("Goal", selection: $values.goal) {
-                ForEach(["loss", "maintain", "gain"], id: \.self) { Text($0.capitalized) }
+            Section("Food choices") {
+                Toggle("Prefer organic foods", isOn: $values.organic)
+                Toggle("Include processed foods", isOn: $values.processed)
             }
-            TextField("Daily calories", value: $values.caloriePreference, format: .number).keyboardType(.numberPad)
-            Toggle("Prefer organic foods", isOn: $values.organic)
-            Toggle("Include processed foods", isOn: $values.processed)
             Section("Cuisines") {
                 ForEach(["south_asian", "mediterranean", "east_asian", "middle_eastern", "italian", "mexican", "american"], id: \.self) { item in
                     Toggle(item.replacingOccurrences(of: "_", with: " ").capitalized,
@@ -154,10 +236,14 @@ struct NutritionPreferencesScreen: View {
                 Toggle("Lunch", isOn: $values.mealRoutine.lunch)
                 Toggle("Dinner", isOn: $values.mealRoutine.dinner)
             }
-            Button("Save preferences") { Task { await save() } }.disabled(busy || !(800...10000).contains(values.caloriePreference))
+            Button(busy ? "Please wait…" : "Save preferences") { Task { await save() } }
+                .fitFormAction()
+                .disabled(busy || !(800...10000).contains(values.caloriePreference))
             if let message { Text(message) }
         }
-        .navigationTitle("Preferences")
+        .fitForm()
+        .disabled(busy)
+        .navigationTitle("Food preferences")
         .task {
             busy = true
             defer { busy = false }
@@ -208,10 +294,21 @@ struct ProfileMediaScreen: View {
 
     var body: some View {
         Form {
-            PhotosPicker("Choose profile photo", selection: $avatar, matching: .images)
-            PhotosPicker("Choose cover photo", selection: $cover, matching: .images)
-            if let status { Text(status) }
+            Section {
+                PhotosPicker(selection: $avatar, matching: .images) {
+                    Label("Choose profile photo", systemImage: "person.crop.circle")
+                }
+                PhotosPicker(selection: $cover, matching: .images) {
+                    Label("Choose cover photo", systemImage: "photo")
+                }
+            } header: {
+                Text("Public profile")
+            } footer: {
+                Text("Photos upload as soon as you choose them. Each photo can be up to 5 MB.")
+            }
+            if let status { Text(status).font(.subheadline) }
         }
+        .fitForm()
         .navigationTitle("Profile photos")
         .task(id: avatar) { if let avatar { await upload(avatar, field: "avatar") } }
         .task(id: cover) { if let cover { await upload(cover, field: "cover") } }

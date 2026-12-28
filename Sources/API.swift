@@ -30,6 +30,7 @@ struct User: Decodable {
 
 struct Authentication: Decodable {
     let token: String?
+    let refreshToken: String?
     let user: User?
     let pendingId: String?
     let emailVerificationRequired: Bool?
@@ -40,12 +41,14 @@ struct Video: Decodable, Identifiable {
     let title: String?
     let description: String?
     let videoUrl: String?
+    let visibility: String?
     let photos: [PostPhoto]?
     let editor: PostStyle?
     let thumbnail: String?
     let likes: [String]?
     let isLiked: Bool?
     let author: User?
+    let createdAt: String?
     var id: String { _id }
 }
 
@@ -98,9 +101,10 @@ struct Workout: Codable, Identifiable {
     let steps: Int?
     let createdAt: String?
     let recordedAt: String?
+    let cardioMode: CardioMode?
 
     var id: String { _id }
-    var sport: TrainingSport { type == "jog" ? .run : .strength }
+    var sport: TrainingSport { type == "cardio" ? .cardio : (type == "jog" ? .run : .strength) }
     var activityDate: Date? {
         guard let createdAt = recordedAt ?? createdAt else { return nil }
         return (try? Date(createdAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
@@ -114,24 +118,39 @@ struct Workout: Codable, Identifiable {
 struct APIError: LocalizedError {
     let message: String
     let status: Int?
+    let code: String?
 
-    init(message: String, status: Int? = nil) {
+    init(message: String, status: Int? = nil, code: String? = nil) {
         self.message = message
         self.status = status
+        self.code = code
     }
 
     var errorDescription: String? { message }
 }
 
-struct API {
-    static let expiredSession = Notification.Name("app.fittok.sessionExpired")
+/// A date-only key for the calorie API, using the selected local calendar day.
+struct CalorieLogDay: Identifiable, Equatable {
+    let id: String
 
+    init(_ date: Date, timeZone: TimeZone = .current) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let year = calendar.component(.year, from: date)
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        id = String(format: "%04d-%02d-%02d", year, month, day)
+    }
+}
+
+struct API {
     let token: String?
-    var sessionID: UUID? = nil
+    var accountID: String? = nil
+    var resolveToken: (@Sendable (String?) async throws -> String)? = nil
     let base = URL(string: "https://fittok-server.onrender.com/api/")!
 
-    func addFood(_ food: NewFood, day: String, meal: String) async throws -> CalorieLog {
-        try await request("calories/\(day)/\(meal)", method: "POST", payload: JSONEncoder().encode(food))
+    func addFood<FoodInput: Encodable>(_ food: FoodInput, day: CalorieLogDay, meal: String) async throws -> CalorieLog {
+        try await request("calories/\(day.id)/\(meal)", method: "POST", payload: JSONEncoder().encode(food))
     }
 
     func request<Response: Decodable>(
@@ -145,9 +164,10 @@ struct API {
     }
 
     func request<Response: Decodable>(
-        _ path: String, method: String, payload: Data?, contentType: String = "application/json", query: [URLQueryItem] = []
+        _ path: String, method: String, payload: Data?, contentType: String = "application/json", query: [URLQueryItem] = [],
+        progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Response {
-        let data = try await responseData(path, method: method, payload: payload, contentType: contentType, query: query)
+        let data = try await responseData(path, method: method, payload: payload, contentType: contentType, query: query, progress: progress)
         do { return try JSONDecoder().decode(Response.self, from: data) }
         catch is DecodingError { throw APIError(message: "FitTok sent an unexpected response. Please try again.") }
     }
@@ -160,15 +180,36 @@ struct API {
     }
 
     private func responseData(_ path: String, method: String, payload: Data?,
-                              contentType: String, query: [URLQueryItem]) async throws -> Data {
+                              contentType: String, query: [URLQueryItem],
+                              progress: (@Sendable (Double) -> Void)? = nil) async throws -> Data {
+        let accessToken = try await resolveToken?(nil) ?? token
+        do {
+            return try await send(path, method: method, payload: payload, contentType: contentType,
+                                  query: query, progress: progress, accessToken: accessToken)
+        } catch let error as APIError where error.code == "SESSION_INVALID" {
+            guard let resolveToken, let accessToken else { throw error }
+            let refreshed = try await resolveToken(accessToken)
+            guard refreshed != accessToken else { throw error }
+            return try await send(path, method: method, payload: payload, contentType: contentType,
+                                  query: query, progress: progress, accessToken: refreshed)
+        }
+    }
+
+    private func send(_ path: String, method: String, payload: Data?, contentType: String,
+                      query: [URLQueryItem], progress: (@Sendable (Double) -> Void)?,
+                      accessToken: String?) async throws -> Data {
         let endpoint = base.appendingPathComponent(path)
         let url = query.isEmpty ? endpoint : endpoint.appending(queryItems: query)
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 60
+        switch path {
+        case "auth/logout", "auth/apple-push-device": request.timeoutInterval = 8
+        case "calories/food-search", "calories/au-catalogue": request.timeoutInterval = 15
+        default: request.timeoutInterval = 60
+        }
         request.setValue(contentType == "text/csv" ? contentType : "application/json", forHTTPHeaderField: "Accept")
-        if let token {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let accessToken {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
         if let payload {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -176,7 +217,13 @@ struct API {
         }
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            if let progress, let payload {
+                request.httpBody = nil
+                (data, response) = try await URLSession.shared.upload(for: request, from: payload,
+                    delegate: UploadProgressDelegate(progress: progress))
+            } else {
+                (data, response) = try await URLSession.shared.data(for: request)
+            }
         } catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost:
@@ -190,24 +237,26 @@ struct API {
             throw APIError(message: "FitTok returned an invalid response.")
         }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401, let sessionID, token != nil, path != "auth/login" {
-                NotificationCenter.default.post(name: Self.expiredSession, object: sessionID)
-            }
             let details = try? JSONDecoder().decode([String: String].self, from: data)
-            throw APIError(message: details?["message"] ?? details?["error"] ?? "FitTok returned HTTP \(http.statusCode).", status: http.statusCode)
+            let message = details?["message"] ?? details?["error"] ?? "FitTok returned HTTP \(http.statusCode)."
+            let legacyRejection = http.statusCode == 401 && ["Invalid token", "User not found"].contains(message)
+            throw APIError(message: message, status: http.statusCode,
+                           code: legacyRejection ? "SESSION_INVALID" : details?["code"])
         }
         return data
     }
 }
 
-struct NewFood: Encodable {
-    let name: String
-    let calories: Double
-    let protein: Double
-    let source = "custom"
-    let barcode: String
-    let imageUrl: String
-    let servingSize: Int
-    let servingUnit: String
-    let servings = 1
+private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate {
+    let progress: @Sendable (Double) -> Void
+
+    init(progress: @escaping @Sendable (Double) -> Void) {
+        self.progress = progress
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        progress(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
+    }
 }

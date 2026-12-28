@@ -87,19 +87,27 @@ private struct TrainingPlanEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Session name", text: $plan.title)
-                Picker("Activity", selection: $plan.sport) {
-                    ForEach(TrainingSport.allCases) { Text($0.title).tag($0) }
+                Section("Workout") {
+                    FitInput(title: "Session name", count: plan.title.count, limit: 80) {
+                        TextField("Morning run", text: $plan.title)
+                    }
+                    Picker("Activity", selection: $plan.sport) {
+                        ForEach(TrainingSport.allCases) { Text($0.title).tag($0) }
+                    }
                 }
-                DatePicker("Start", selection: $plan.date)
-                Stepper("\(plan.minutes) min", value: $plan.minutes, in: 5...720, step: 5)
-                Toggle("Completed", isOn: $plan.completed)
+                Section {
+                    DatePicker("Start", selection: $plan.date)
+                    Stepper("Duration · \(plan.minutes) min", value: $plan.minutes, in: 5...720, step: 5)
+                    Toggle("Completed", isOn: $plan.completed)
+                } header: {
+                    Text("Schedule")
+                } footer: {
+                    Text("Plans are saved on this iPhone. Marking a plan complete leaves your recorded activity history as is.")
+                }
                 if let error { Text(error).foregroundStyle(FitPalette.error) }
-                Text("Plans are saved on this iPhone. Marking a plan complete leaves your recorded activity history as is.")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
+            .fitForm()
             .navigationTitle("Plan a session")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

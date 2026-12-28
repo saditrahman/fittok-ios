@@ -55,7 +55,9 @@ struct PostDetail: View {
                         }
                         .disabled(liking)
                     }
-                    if let url = url ?? video.photos?.first?.url { ShareLink(item: url) }
+                    if video.visibility != "private" {
+                        ShareLink(item: api.base.appendingPathComponent("videos/\(video.id)/share"))
+                    }
                 }
                 Divider()
                 Text("Comments").font(.headline)

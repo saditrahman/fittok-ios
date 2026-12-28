@@ -11,16 +11,28 @@
 		14BF53E48A27774A757586A3 /* FitTokRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7136E5F7D3ED8BF6B95025 /* FitTokRoot.swift */; };
 		215C8F8C959974BAC825C4B0 /* ChatMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E98B56DE19A876C6E4EC07 /* ChatMedia.swift */; };
 		32E852651858CB9A8AD5930D /* AccountSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2E120A4E6CCB070A2827F /* AccountSettings.swift */; };
+		3467E7EA02F9C15306586013 /* SleepTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68047265288959032E58BB92 /* SleepTracker.swift */; };
 		426FD6D2F3A3E226838C03D3 /* SoundsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67CA963356B73AD9FA9BEB42 /* SoundsScreen.swift */; };
 		42E9FF1B938260D1BCE20C96 /* Community.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA71F141D2314B9BE7E9BEC4 /* Community.swift */; };
+		42EAE55E81AE9D7EF266353D /* SleepActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6644614BD188BFC0663E198D /* SleepActivityAttributes.swift */; };
+		4D1688193A036F3E1DAA1569 /* SleepHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DBECBA309C58632796321E /* SleepHistory.swift */; };
+		537599BD5FDE7A15721BA0C9 /* BackgroundVideoUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C8C74708083F2472D8DD099 /* BackgroundVideoUploads.swift */; };
+		5BC8EED8549344B216AC8295 /* ChatScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4089D8C47040736C06918EDD /* ChatScreen.swift */; };
 		67E2D90DC7230CD6277D9871 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF2B65B4E778CA565EE89C7 /* API.swift */; };
+		67E5DB896C590CB42FB29F47 /* FitTokLockWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43FFC545A64B6E83D97044BB /* FitTokLockWindow.swift */; };
+		67E7B3B6BF107E0B7A3C7778 /* ChatStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAA716AB2BAB59E02CF4EDB4 /* ChatStyle.swift */; };
 		6C198A16031C35C5FF83AE87 /* VideoEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19F80C1EB41DE5AF50D5B5F /* VideoEditing.swift */; };
 		700963CF922B4FE8ABA38AC9 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 69A9E1E9959CD20EFAEF5DB6 /* PrivacyInfo.xcprivacy */; };
 		7C9B68CCFBAA5DCEFFC682CC /* Pose.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA298D1A22A77A1D81332F1 /* Pose.swift */; };
+		7E03F664E259216D6294879D /* SleepActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6644614BD188BFC0663E198D /* SleepActivityAttributes.swift */; };
+		8BE3D95948D99A499BDC6870 /* TrainingWorkoutScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FE30E3DBDE04D2185CB583 /* TrainingWorkoutScreen.swift */; };
 		8BE94C426314CF7EEE6FA7F4 /* SocketIO in Frameworks */ = {isa = PBXBuildFile; productRef = 0CAFF8BAB1A4A60D43BE8B39 /* SocketIO */; };
+		933615A84D7FF2D3B0689632 /* SleepLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4066F3F7626776D08A222B4D /* SleepLiveActivity.swift */; };
 		95F5FE27D193E83D131D684D /* WorkoutStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7EE87A7FF860A8AFC33DAB8 /* WorkoutStats.swift */; };
 		9D6B66AE1ED02015B694B65D /* SharedTrainingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60D041367196A4F1EC83E6B /* SharedTrainingScreen.swift */; };
+		A0320DCCC4C164F2910DE9EA /* WorkoutShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1803661819932D987078A9AB /* WorkoutShareCard.swift */; };
 		A29D5F20CB0CF8B6E3835926 /* TrainingJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFC7D0AE70F7D2025C2F1F2 /* TrainingJournal.swift */; };
+		A463BD9D5E53E239E46DC24A /* VideoTrimTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E29EBEE690094D887A446AD /* VideoTrimTimeline.swift */; };
 		A95B3CB16489855B530841D3 /* People.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7597E018F86A002708C10AE2 /* People.swift */; };
 		B0B9EA67CDA239DBCC887182 /* Training.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42072E788FAEF460552512AF /* Training.swift */; };
 		B2E8E9703C2413094EDFB7CB /* TrainingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7F2FECDE338AFED3026A71 /* TrainingActivity.swift */; };
@@ -28,8 +40,10 @@
 		BFC7491F8DF29625FD452F8E /* TrainingLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6057585AC496C00F4DD4E20B /* TrainingLibrary.swift */; };
 		C42AE88B1018222A270E4878 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CE5EBB91E499334F223445FB /* Assets.xcassets */; };
 		C524103EFC82BFB285D5B5C3 /* VideoCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C49AD4055AA932C37EB16990 /* VideoCall.swift */; };
+		C88B71D0706E5914F1A353A2 /* AdvancedPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0DE89422618D847A344294A /* AdvancedPose.swift */; };
 		D36F67551873B619078A32C2 /* TwilioVideo in Frameworks */ = {isa = PBXBuildFile; productRef = 156F51E09368332750D6094A /* TwilioVideo */; };
 		D4046059C1230B7C9009D0A0 /* FitTokApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F9BE1ECE8358CCDB682ABC /* FitTokApp.swift */; };
+		E29FE5B4AB062006989CBC3D /* SleepWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E48F57BFBB42E249AC4AD87B /* TrainingPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F7688E650CD26E34E58C0FC /* TrainingPlanner.swift */; };
 		E7AD202652EDD4FDD51C3A78 /* MoreFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079079B11F03689EC13CAE47 /* MoreFeatures.swift */; };
 		EBADA9D93761CEE1519D491B /* FoodBarcode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96ECD055B2C8F0254A3389E /* FoodBarcode.swift */; };
@@ -40,24 +54,60 @@
 		FDCB0DD008C4CA633A0F7400 /* LiveSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADACB6D34C06C66F129B164F /* LiveSessions.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		4901F5B10712FE106DA3BA77 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B43FD4910FA0F629EF288768 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3964E47D3BE8F7405BD8282B;
+			remoteInfo = SleepWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		EFEC69AF2DA99005390F6E7C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E29FE5B4AB062006989CBC3D /* SleepWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		079079B11F03689EC13CAE47 /* MoreFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreFeatures.swift; sourceTree = "<group>"; };
+		12DBECBA309C58632796321E /* SleepHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepHistory.swift; sourceTree = "<group>"; };
+		1803661819932D987078A9AB /* WorkoutShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutShareCard.swift; sourceTree = "<group>"; };
 		1A7136E5F7D3ED8BF6B95025 /* FitTokRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitTokRoot.swift; sourceTree = "<group>"; };
+		1E29EBEE690094D887A446AD /* VideoTrimTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTrimTimeline.swift; sourceTree = "<group>"; };
 		1F7688E650CD26E34E58C0FC /* TrainingPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPlanner.swift; sourceTree = "<group>"; };
 		21E98B56DE19A876C6E4EC07 /* ChatMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMedia.swift; sourceTree = "<group>"; };
 		38B366012C11F1F7B91007D8 /* FitTok.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FitTok.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4066F3F7626776D08A222B4D /* SleepLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepLiveActivity.swift; sourceTree = "<group>"; };
+		4089D8C47040736C06918EDD /* ChatScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScreen.swift; sourceTree = "<group>"; };
 		42072E788FAEF460552512AF /* Training.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Training.swift; sourceTree = "<group>"; };
 		43B43D67CEDFF0DCE4AA669F /* PostDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostDetail.swift; sourceTree = "<group>"; };
+		43FFC545A64B6E83D97044BB /* FitTokLockWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitTokLockWindow.swift; sourceTree = "<group>"; };
 		5A1356629DC7E18339477674 /* EditFood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditFood.swift; sourceTree = "<group>"; };
+		5C8C74708083F2472D8DD099 /* BackgroundVideoUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundVideoUploads.swift; sourceTree = "<group>"; };
 		5CFC7D0AE70F7D2025C2F1F2 /* TrainingJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingJournal.swift; sourceTree = "<group>"; };
 		5EF2B65B4E778CA565EE89C7 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		6057585AC496C00F4DD4E20B /* TrainingLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingLibrary.swift; sourceTree = "<group>"; };
+		6644614BD188BFC0663E198D /* SleepActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepActivityAttributes.swift; sourceTree = "<group>"; };
 		67CA963356B73AD9FA9BEB42 /* SoundsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundsScreen.swift; sourceTree = "<group>"; };
+		68047265288959032E58BB92 /* SleepTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTracker.swift; sourceTree = "<group>"; };
 		69A9E1E9959CD20EFAEF5DB6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		7597E018F86A002708C10AE2 /* People.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = People.swift; sourceTree = "<group>"; };
+		7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SleepWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		832D86A89809720D1A2EE486 /* Slideshow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slideshow.swift; sourceTree = "<group>"; };
+		92D8F9386D8A6E3A9A81ECD9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		93F9BE1ECE8358CCDB682ABC /* FitTokApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitTokApp.swift; sourceTree = "<group>"; };
 		A19F80C1EB41DE5AF50D5B5F /* VideoEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEditing.swift; sourceTree = "<group>"; };
+		A8FE30E3DBDE04D2185CB583 /* TrainingWorkoutScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWorkoutScreen.swift; sourceTree = "<group>"; };
 		A96ECD055B2C8F0254A3389E /* FoodBarcode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodBarcode.swift; sourceTree = "<group>"; };
 		AD1859BFDEBEB041919CB34F /* FoodSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodSearch.swift; sourceTree = "<group>"; };
 		ADACB6D34C06C66F129B164F /* LiveSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSessions.swift; sourceTree = "<group>"; };
@@ -68,7 +118,9 @@
 		D3CFE2F074AB3948A02C9249 /* TrainingProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingProgress.swift; sourceTree = "<group>"; };
 		D7EE87A7FF860A8AFC33DAB8 /* WorkoutStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStats.swift; sourceTree = "<group>"; };
 		DDA298D1A22A77A1D81332F1 /* Pose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pose.swift; sourceTree = "<group>"; };
+		E0DE89422618D847A344294A /* AdvancedPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedPose.swift; sourceTree = "<group>"; };
 		EA71F141D2314B9BE7E9BEC4 /* Community.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Community.swift; sourceTree = "<group>"; };
+		EAA716AB2BAB59E02CF4EDB4 /* ChatStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStyle.swift; sourceTree = "<group>"; };
 		F21EF87A61479BC98BD74712 /* ApplePush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplePush.swift; sourceTree = "<group>"; };
 		F60D041367196A4F1EC83E6B /* SharedTrainingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTrainingScreen.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -90,13 +142,18 @@
 			isa = PBXGroup;
 			children = (
 				B1C2E120A4E6CCB070A2827F /* AccountSettings.swift */,
+				E0DE89422618D847A344294A /* AdvancedPose.swift */,
 				5EF2B65B4E778CA565EE89C7 /* API.swift */,
 				F21EF87A61479BC98BD74712 /* ApplePush.swift */,
 				CE5EBB91E499334F223445FB /* Assets.xcassets */,
+				5C8C74708083F2472D8DD099 /* BackgroundVideoUploads.swift */,
 				21E98B56DE19A876C6E4EC07 /* ChatMedia.swift */,
+				4089D8C47040736C06918EDD /* ChatScreen.swift */,
+				EAA716AB2BAB59E02CF4EDB4 /* ChatStyle.swift */,
 				EA71F141D2314B9BE7E9BEC4 /* Community.swift */,
 				5A1356629DC7E18339477674 /* EditFood.swift */,
 				93F9BE1ECE8358CCDB682ABC /* FitTokApp.swift */,
+				43FFC545A64B6E83D97044BB /* FitTokLockWindow.swift */,
 				1A7136E5F7D3ED8BF6B95025 /* FitTokRoot.swift */,
 				A96ECD055B2C8F0254A3389E /* FoodBarcode.swift */,
 				AD1859BFDEBEB041919CB34F /* FoodSearch.swift */,
@@ -107,6 +164,9 @@
 				43B43D67CEDFF0DCE4AA669F /* PostDetail.swift */,
 				69A9E1E9959CD20EFAEF5DB6 /* PrivacyInfo.xcprivacy */,
 				F60D041367196A4F1EC83E6B /* SharedTrainingScreen.swift */,
+				6644614BD188BFC0663E198D /* SleepActivityAttributes.swift */,
+				12DBECBA309C58632796321E /* SleepHistory.swift */,
+				68047265288959032E58BB92 /* SleepTracker.swift */,
 				832D86A89809720D1A2EE486 /* Slideshow.swift */,
 				67CA963356B73AD9FA9BEB42 /* SoundsScreen.swift */,
 				42072E788FAEF460552512AF /* Training.swift */,
@@ -115,8 +175,11 @@
 				6057585AC496C00F4DD4E20B /* TrainingLibrary.swift */,
 				1F7688E650CD26E34E58C0FC /* TrainingPlanner.swift */,
 				D3CFE2F074AB3948A02C9249 /* TrainingProgress.swift */,
+				A8FE30E3DBDE04D2185CB583 /* TrainingWorkoutScreen.swift */,
 				C49AD4055AA932C37EB16990 /* VideoCall.swift */,
 				A19F80C1EB41DE5AF50D5B5F /* VideoEditing.swift */,
+				1E29EBEE690094D887A446AD /* VideoTrimTimeline.swift */,
+				1803661819932D987078A9AB /* WorkoutShareCard.swift */,
 				D7EE87A7FF860A8AFC33DAB8 /* WorkoutStats.swift */,
 			);
 			path = Sources;
@@ -126,6 +189,7 @@
 			isa = PBXGroup;
 			children = (
 				38B366012C11F1F7B91007D8 /* FitTok.app */,
+				7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -134,13 +198,40 @@
 			isa = PBXGroup;
 			children = (
 				8B64E69198AC7691E8A9E44E /* Sources */,
+				DD83910D7A830A908EF51A48 /* Widgets */,
 				9D2E8514ED2FA44B22EB447E /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		DD83910D7A830A908EF51A48 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				92D8F9386D8A6E3A9A81ECD9 /* Info.plist */,
+				4066F3F7626776D08A222B4D /* SleepLiveActivity.swift */,
+			);
+			path = Widgets;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		3964E47D3BE8F7405BD8282B /* SleepWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 76C2044BFFFA359FD88B7F24 /* Build configuration list for PBXNativeTarget "SleepWidgets" */;
+			buildPhases = (
+				D45E5FD22A4DAD76F954F69E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SleepWidgets;
+			packageProductDependencies = (
+			);
+			productName = SleepWidgets;
+			productReference = 7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		6BE066002E689D82137A8C25 /* FitTok */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = BE4FB3E2ACC823C56A5636DD /* Build configuration list for PBXNativeTarget "FitTok" */;
@@ -148,10 +239,12 @@
 				A1EB15DC713BF4A1B9216DF6 /* Sources */,
 				A15745CF51B240A170758C8D /* Resources */,
 				2E341CCDABECF2B5D34A79FB /* Frameworks */,
+				EFEC69AF2DA99005390F6E7C /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				8F06AB49FE652ACB1F9BF730 /* PBXTargetDependency */,
 			);
 			name = FitTok;
 			packageProductDependencies = (
@@ -192,6 +285,7 @@
 			projectRoot = "";
 			targets = (
 				6BE066002E689D82137A8C25 /* FitTok */,
+				3964E47D3BE8F7405BD8282B /* SleepWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -215,11 +309,16 @@
 			files = (
 				67E2D90DC7230CD6277D9871 /* API.swift in Sources */,
 				32E852651858CB9A8AD5930D /* AccountSettings.swift in Sources */,
+				C88B71D0706E5914F1A353A2 /* AdvancedPose.swift in Sources */,
 				025D493DB2A71579218B78D1 /* ApplePush.swift in Sources */,
+				537599BD5FDE7A15721BA0C9 /* BackgroundVideoUploads.swift in Sources */,
 				215C8F8C959974BAC825C4B0 /* ChatMedia.swift in Sources */,
+				5BC8EED8549344B216AC8295 /* ChatScreen.swift in Sources */,
+				67E7B3B6BF107E0B7A3C7778 /* ChatStyle.swift in Sources */,
 				42E9FF1B938260D1BCE20C96 /* Community.swift in Sources */,
 				B7430F8E162D3E7C3EFF5220 /* EditFood.swift in Sources */,
 				D4046059C1230B7C9009D0A0 /* FitTokApp.swift in Sources */,
+				67E5DB896C590CB42FB29F47 /* FitTokLockWindow.swift in Sources */,
 				14BF53E48A27774A757586A3 /* FitTokRoot.swift in Sources */,
 				EBADA9D93761CEE1519D491B /* FoodBarcode.swift in Sources */,
 				F898A6B2FD8853B8830E8F4E /* FoodSearch.swift in Sources */,
@@ -229,6 +328,9 @@
 				7C9B68CCFBAA5DCEFFC682CC /* Pose.swift in Sources */,
 				FBF2D35BDFA2F38050AA4DE8 /* PostDetail.swift in Sources */,
 				9D6B66AE1ED02015B694B65D /* SharedTrainingScreen.swift in Sources */,
+				42EAE55E81AE9D7EF266353D /* SleepActivityAttributes.swift in Sources */,
+				4D1688193A036F3E1DAA1569 /* SleepHistory.swift in Sources */,
+				3467E7EA02F9C15306586013 /* SleepTracker.swift in Sources */,
 				F2E231E9179E8695F771342A /* Slideshow.swift in Sources */,
 				426FD6D2F3A3E226838C03D3 /* SoundsScreen.swift in Sources */,
 				B0B9EA67CDA239DBCC887182 /* Training.swift in Sources */,
@@ -237,13 +339,33 @@
 				BFC7491F8DF29625FD452F8E /* TrainingLibrary.swift in Sources */,
 				E48F57BFBB42E249AC4AD87B /* TrainingPlanner.swift in Sources */,
 				F042A205072ED043739707E6 /* TrainingProgress.swift in Sources */,
+				8BE3D95948D99A499BDC6870 /* TrainingWorkoutScreen.swift in Sources */,
 				C524103EFC82BFB285D5B5C3 /* VideoCall.swift in Sources */,
 				6C198A16031C35C5FF83AE87 /* VideoEditing.swift in Sources */,
+				A463BD9D5E53E239E46DC24A /* VideoTrimTimeline.swift in Sources */,
+				A0320DCCC4C164F2910DE9EA /* WorkoutShareCard.swift in Sources */,
 				95F5FE27D193E83D131D684D /* WorkoutStats.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D45E5FD22A4DAD76F954F69E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E03F664E259216D6294879D /* SleepActivityAttributes.swift in Sources */,
+				933615A84D7FF2D3B0689632 /* SleepLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8F06AB49FE652ACB1F9BF730 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3964E47D3BE8F7405BD8282B /* SleepWidgets */;
+			targetProxy = 4901F5B10712FE106DA3BA77 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		06FDA16A12DB7F7D0F78AEE6 /* Release */ = {
@@ -302,6 +424,27 @@
 			};
 			name = Release;
 		};
+		0D22CDD65735B9537E38A8F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Signing/SleepWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.fittok.mobile.ios.sleepwidgets;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		2F0DDFEBA87CA8435ED24F0F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -313,9 +456,11 @@
 				INFOPLIST_FILE = Support/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FitTok;
 				INFOPLIST_KEY_NSCameraUsageDescription = "FitTok uses the camera to count exercise repetitions and share your video during calls.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitTok uses Face ID to unlock your signed-in account on this iPhone.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "FitTok uses your location to measure run distance.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitTok uses your microphone during calls and voice messages.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "FitTok uses motion to count steps during runs.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -326,6 +471,27 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		45333ADC99F60EE78221069A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Signing/SleepWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.fittok.mobile.ios.sleepwidgets;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -340,9 +506,11 @@
 				INFOPLIST_FILE = Support/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FitTok;
 				INFOPLIST_KEY_NSCameraUsageDescription = "FitTok uses the camera to count exercise repetitions and share your video during calls.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitTok uses Face ID to unlock your signed-in account on this iPhone.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "FitTok uses your location to measure run distance.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitTok uses your microphone during calls and voice messages.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "FitTok uses motion to count steps during runs.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -422,6 +590,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		76C2044BFFFA359FD88B7F24 /* Build configuration list for PBXNativeTarget "SleepWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				45333ADC99F60EE78221069A /* Debug */,
+				0D22CDD65735B9537E38A8F8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		7E720B322DE4B8C86C76D715 /* Build configuration list for PBXProject "FitTok" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

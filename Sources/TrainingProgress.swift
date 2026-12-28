@@ -79,9 +79,11 @@ struct TrainingProgressScreen: View {
                     .foregroundStyle(by: .value("Activity", "Run"))
                 BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.strengthMinutes))
                     .foregroundStyle(by: .value("Activity", "Strength"))
+                BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.cardioMinutes))
+                    .foregroundStyle(by: .value("Activity", "Cardio"))
             }
         }
-        .chartForegroundStyleScale(["Run": FitPalette.ink, "Strength": FitPalette.lime])
+        .chartForegroundStyleScale(["Run": FitPalette.ink, "Strength": FitPalette.lime, "Cardio": Color.teal])
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { AxisValueLabel(format: .dateTime.weekday(.narrow)) }
         }
@@ -103,14 +105,14 @@ struct TrainingActivityRow: View {
                 .background(workout.sport == .run ? FitPalette.mint : FitPalette.lime.opacity(0.40), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(workout.sport.title).font(.headline)
+                Text((workout.cardioMode?.title ?? workout.sport.title)).font(.headline)
                 if let date = workout.activityDate {
                     Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                         .font(.caption).foregroundStyle(FitPalette.muted)
                 }
             }
             Spacer()
-            if workout.sport == .run, workout.distance > 0 {
+            if (workout.sport == .run || workout.cardioMode != nil), workout.distance > 0 {
                 Text(workout.distance.formatted(.number.precision(.fractionLength(2))) + " km").font(.subheadline.weight(.medium))
             } else if workout.repetitions > 0 {
                 Text("\(workout.repetitions) reps").font(.subheadline.weight(.medium))
@@ -168,15 +170,27 @@ private struct TrainingGoalsEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Run distance in km", value: $goals.distanceKm, format: .number).keyboardType(.decimalPad)
-                TextField("Number of sessions", value: $goals.sessions, format: .number).keyboardType(.numberPad)
-                TextField("Training minutes", value: $goals.minutes, format: .number).keyboardType(.numberPad)
-                Text("Weekly targets reset automatically at the start of your calendar week. Targets are saved on this iPhone.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Section {
+                    LabeledContent("Run distance") {
+                        TextField("Distance", value: $goals.distanceKm, format: .number).keyboardType(.decimalPad)
+                        Text("km")
+                    }
+                    LabeledContent("Sessions") {
+                        TextField("Sessions", value: $goals.sessions, format: .number).keyboardType(.numberPad)
+                    }
+                    LabeledContent("Training time") {
+                        TextField("Duration", value: $goals.minutes, format: .number).keyboardType(.numberPad)
+                        Text("min")
+                    }
+                } footer: {
+                    Text("Weekly targets reset at the start of your calendar week and are saved on this iPhone.")
+                }
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
                 if let error { Text(error).foregroundStyle(FitPalette.error) }
             }
+            .fitForm()
             .navigationTitle("Edit weekly goals")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

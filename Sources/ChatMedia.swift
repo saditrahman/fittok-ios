@@ -95,14 +95,20 @@ struct UploadPart {
 }
 
 extension API {
+    static let maxUploadBytes = 10 * 1024 * 1024
+
     func uploadFile<Response: Decodable>(_ path: String, field: String, filename: String,
-                                         mime: String, file: Data, fields: [String: String] = [:]) async throws -> Response {
+                                         mime: String, file: Data, fields: [String: String] = [:],
+                                         progress: (@Sendable (Double) -> Void)? = nil) async throws -> Response {
         try await uploadParts(path, parts: [UploadPart(field: field, filename: filename, mime: mime, data: file)],
-                              fields: fields)
+                              fields: fields, progress: progress)
     }
 
     func uploadParts<Response: Decodable>(_ path: String, parts: [UploadPart],
-                                          fields: [String: String]) async throws -> Response {
+                                          fields: [String: String], progress: (@Sendable (Double) -> Void)? = nil) async throws -> Response {
+        guard parts.allSatisfy({ $0.data.count <= Self.maxUploadBytes }) else {
+            throw APIError(message: "Uploads are currently limited to 10 MB per file.")
+        }
         let boundary = UUID().uuidString
         var payload = Data()
         for (key, value) in fields {
@@ -115,6 +121,6 @@ extension API {
         }
         payload.append(Data("--\(boundary)--\r\n".utf8))
         return try await request(path, method: "POST", payload: payload,
-                                 contentType: "multipart/form-data; boundary=\(boundary)")
+                                 contentType: "multipart/form-data; boundary=\(boundary)", progress: progress)
     }
 }

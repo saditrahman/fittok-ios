@@ -10,7 +10,7 @@ struct TrainingActivityScreen: View {
 
     var body: some View {
         List {
-            ActivityCard(symbol: workout.sport.icon, title: workout.sport.title,
+            ActivityCard(symbol: workout.sport.icon, title: (workout.cardioMode?.title ?? workout.sport.title),
                          value: duration) {
                 if let date = workout.activityDate {
                     Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
@@ -20,7 +20,7 @@ struct TrainingActivityScreen: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             Section("Activity details") {
-                if workout.sport == .run {
+                if workout.sport == .run || workout.cardioMode != nil {
                     LabeledContent("Distance", value: workout.distance.formatted(.number.precision(.fractionLength(2))) + " km")
                     if let steps = workout.steps { LabeledContent("Steps", value: steps.formatted()) }
                     if workout.distance > 0.1, workout.seconds > 0 {
@@ -28,11 +28,13 @@ struct TrainingActivityScreen: View {
                                        value: Duration.seconds(Int(Double(workout.seconds) / workout.distance))
                                         .formatted(.time(pattern: .minuteSecond)) + " / km")
                     }
+                } else if let steps = workout.steps, steps > 0, workout.repetitions == 0 {
+                    LabeledContent("Steps", value: steps.formatted())
                 } else {
                     LabeledContent("Reps", value: workout.repetitions.formatted())
                 }
             }
-            if workout.sport == .run {
+            if workout.sport == .run || workout.cardioMode != nil {
                 Section("Route") {
                     if let route, route.segments.contains(where: { $0.count > 1 }) {
                         NavigationLink {
@@ -171,9 +173,10 @@ private struct ActivityShareGraphic: View {
     let includeDate: Bool
 
     private var value: String {
-        if workout.sport == .run {
+        if workout.sport == .run || workout.cardioMode != nil {
             return workout.distance.formatted(.number.precision(.fractionLength(2))) + " km"
         }
+        if let steps = workout.steps, steps > 0, workout.repetitions == 0 { return steps.formatted() + " steps" }
         return workout.repetitions.formatted() + " reps"
     }
 
@@ -181,7 +184,7 @@ private struct ActivityShareGraphic: View {
         VStack(alignment: .leading, spacing: 20) {
             FitWordmark(inverted: true)
             VStack(alignment: .leading, spacing: 5) {
-                Label(workout.sport.title, systemImage: workout.sport.icon)
+                Label((workout.cardioMode?.title ?? workout.sport.title), systemImage: workout.sport.icon)
                     .font(.headline).foregroundStyle(FitPalette.softText)
                 Text(value).font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(FitPalette.lime)
                 Text(Duration.seconds(workout.seconds).formatted(.time(pattern: .hourMinuteSecond)))
