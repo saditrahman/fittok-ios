@@ -409,6 +409,25 @@ struct FeedScreen: View {
     @State private var loading = true
     @State private var loadID = UUID()
     @State private var viewer: User?
+    @State private var localRoute: LocalRoute?
+    @StateObject private var localRunTracker = RunTracker()
+
+    private enum LocalRoute: Hashable, Identifiable {
+        case search
+        case training, run, gym, sleep, recipes, workouts, notifications
+
+        var id: Self { self }
+
+        init?(rawValue destination: FitTokRoot.Destination) {
+            switch destination {
+            case .sleep: self = .sleep
+            case .recipes: self = .recipes
+            case .workouts: self = .workouts
+            case .notifications: self = .notifications
+            default: return nil
+            }
+        }
+    }
 
     private enum FeedItem: Identifiable {
         case video(Video), recipe(RecipeEntry)
@@ -466,11 +485,10 @@ struct FeedScreen: View {
                 HStack {
                     Text("For you").font(.system(.title, weight: .bold))
                     Spacer()
-                    NavigationLink {
-                        VideoSearchScreen(api: api)
-                    } label: {
+                    Button { localRoute = .search } label: {
                         Label("Search", systemImage: "magnifyingglass").font(.subheadline.weight(.semibold))
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.top, 6)
                 if error != nil || posts.isEmpty {
@@ -506,6 +524,30 @@ struct FeedScreen: View {
         .task(id: revision) { await load() }
         .task(id: api.token) { await loadViewer() }
         .refreshable { await load() }
+        .navigationDestination(item: $localRoute) { route in
+            switch route {
+            case .search:
+                VideoSearchScreen(api: api)
+            case .training:
+                TrainingProgressScreen(api: api)
+            case .run:
+                RunScreen(api: api, tracker: localRunTracker)
+            case .gym:
+                GymScreen(api: api)
+            case .sleep:
+                if let account = api.accountID, !account.isEmpty {
+                    SleepTrackerScreen(account: account)
+                } else {
+                    Text("Sign in to use Sleep tracker")
+                }
+            case .recipes:
+                RecipesScreen(api: api, feedChanged: {})
+            case .workouts:
+                WorkoutScreen(api: api)
+            case .notifications:
+                NotificationsScreen(api: api)
+            }
+        }
     }
 
     private var shortcuts: some View {
@@ -513,9 +555,7 @@ struct FeedScreen: View {
             ? [.recipes] : [.sleep, .recipes, .workouts, .notifications]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
             ForEach(destinations) { destination in
-                NavigationLink {
-                    shortcut(destination)
-                } label: {
+                Button { localRoute = LocalRoute(rawValue: destination) } label: {
                     Label(destination.rawValue, systemImage: destination.icon)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.ink)
@@ -529,28 +569,12 @@ struct FeedScreen: View {
         }
     }
 
-    @ViewBuilder private func shortcut(_ destination: FitTokRoot.Destination) -> some View {
-        switch destination {
-        case .sleep:
-            if let account = api.accountID, !account.isEmpty { SleepTrackerScreen(account: account) }
-            else { SignInScreen(session: Session()) }
-        case .recipes:
-            RecipesScreen(api: api, feedChanged: {})
-        case .workouts:
-            WorkoutScreen(api: api)
-        case .notifications:
-            NotificationsScreen(api: api)
-        default:
-            EmptyView()
-        }
-    }
-
     private var trainingPanel: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Train today").font(.system(.title2, weight: .bold))
                 Spacer(minLength: 5)
-                Button(action: openTraining) {
+                Button { localRoute = .training } label: {
                     Label("Progress", systemImage: "chart.bar.xaxis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(FitPalette.lime)
@@ -577,12 +601,12 @@ struct FeedScreen: View {
     }
 
     @ViewBuilder private var trainingActions: some View {
-        Button("Track a run", systemImage: "figure.run", action: openRun)
+        Button("Track a run", systemImage: "figure.run") { localRoute = .run }
             .font(.subheadline.weight(.bold))
             .padding(.vertical, 9).padding(.horizontal, 12)
             .foregroundStyle(FitPalette.ink)
             .background(FitPalette.lime, in: Capsule())
-        Button("Open eGYM", systemImage: "figure.strengthtraining.traditional", action: openGym)
+        Button("Open eGYM", systemImage: "figure.strengthtraining.traditional") { localRoute = .gym }
             .font(.subheadline.weight(.semibold))
             .padding(.vertical, 9).padding(.horizontal, 12)
             .foregroundStyle(.white)
