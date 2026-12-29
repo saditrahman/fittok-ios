@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		025D493DB2A71579218B78D1 /* ApplePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = F21EF87A61479BC98BD74712 /* ApplePush.swift */; };
+		058889D67F9260E1B566E0B2 /* VideoHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901DD214D29BFAB50FDA2D9E /* VideoHomeScreen.swift */; };
 		14BF53E48A27774A757586A3 /* FitTokRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7136E5F7D3ED8BF6B95025 /* FitTokRoot.swift */; };
 		215C8F8C959974BAC825C4B0 /* ChatMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E98B56DE19A876C6E4EC07 /* ChatMedia.swift */; };
 		32E852651858CB9A8AD5930D /* AccountSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2E120A4E6CCB070A2827F /* AccountSettings.swift */; };
@@ -79,6 +80,7 @@
 		7597E018F86A002708C10AE2 /* People.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = People.swift; sourceTree = "<group>"; };
 		7E32AC31B4014BAF89DEBD31 /* SleepWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SleepWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		832D86A89809720D1A2EE486 /* Slideshow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slideshow.swift; sourceTree = "<group>"; };
+		901DD214D29BFAB50FDA2D9E /* VideoHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoHomeScreen.swift; sourceTree = "<group>"; };
 		92D8F9386D8A6E3A9A81ECD9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		93F9BE1ECE8358CCDB682ABC /* FitTokApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitTokApp.swift; sourceTree = "<group>"; };
 		A19F80C1EB41DE5AF50D5B5F /* VideoEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEditing.swift; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				A8FE30E3DBDE04D2185CB583 /* TrainingWorkoutScreen.swift */,
 				C49AD4055AA932C37EB16990 /* VideoCall.swift */,
 				A19F80C1EB41DE5AF50D5B5F /* VideoEditing.swift */,
+				901DD214D29BFAB50FDA2D9E /* VideoHomeScreen.swift */,
 				1E29EBEE690094D887A446AD /* VideoTrimTimeline.swift */,
 				1803661819932D987078A9AB /* WorkoutShareCard.swift */,
 				D7EE87A7FF860A8AFC33DAB8 /* WorkoutStats.swift */,
@@ -315,6 +318,7 @@
 				8BE3D95948D99A499BDC6870 /* TrainingWorkoutScreen.swift in Sources */,
 				C524103EFC82BFB285D5B5C3 /* VideoCall.swift in Sources */,
 				6C198A16031C35C5FF83AE87 /* VideoEditing.swift in Sources */,
+				058889D67F9260E1B566E0B2 /* VideoHomeScreen.swift in Sources */,
 				A463BD9D5E53E239E46DC24A /* VideoTrimTimeline.swift in Sources */,
 				A0320DCCC4C164F2910DE9EA /* WorkoutShareCard.swift in Sources */,
 				95F5FE27D193E83D131D684D /* WorkoutStats.swift in Sources */,

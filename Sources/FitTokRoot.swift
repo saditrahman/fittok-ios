@@ -258,10 +258,7 @@ struct FitTokRoot: View {
     @ViewBuilder private func screen(_ tab: Destination) -> some View {
         switch tab {
         case .feed:
-            FeedScreen(api: session.api, openProfile: { open(.profile, on: .feed) },
-                       openRun: { open(.run, on: .feed) }, openGym: { open(.gym, on: .feed) },
-                       openTraining: { open(.training, on: .feed) },
-                       openShortcut: { open($0, on: .feed) }, revision: feedRevision)
+            VideoHomeScreen(api: session.api, openProfile: { open(.profile, on: .feed) }, revision: feedRevision)
                 .id(session.token)
         case .recipes:
             RecipesScreen(api: session.api, feedChanged: { feedRevision += 1 })
