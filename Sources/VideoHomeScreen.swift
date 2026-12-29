@@ -138,7 +138,7 @@ struct UniversalSearchScreen: View {
                             NavigationLink {
                                 PublicProfile(api: api, username: username)
                             } label: {
-                                SearchPersonRow(user: user)
+                                SearchPersonRow(api: api, user: user)
                             }
                         }
                     }
@@ -198,20 +198,59 @@ struct UniversalSearchScreen: View {
     }
 }
 
-private struct SearchPersonRow: View {
+private struct SearchProfile: Decodable {
     let user: User
+    let videos: [Video]
+}
+
+private struct SearchPersonRow: View {
+    let api: API
+    let user: User
+    @State private var profile: SearchProfile?
+
+    private var displayedUser: User { profile?.user ?? user }
+    private var publicVideos: [Video] { Array((profile?.videos ?? []).prefix(3)) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            AvatarImage(url: user.avatar, initials: user.username ?? user.displayName ?? "F", size: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(user.displayName ?? user.username ?? "FitTok member").font(.headline)
-                if let username = user.username { Text("@\(username)").font(.subheadline).foregroundStyle(FitPalette.muted) }
-                if let bio = user.bio, !bio.isEmpty { Text(bio).font(.caption).foregroundStyle(FitPalette.muted).lineLimit(2) }
+        VStack(alignment: .leading, spacing: 8) {
+            if let cover = displayedUser.coverPhoto {
+                AsyncImage(url: cover) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    FitPalette.mint
+                }
+                .frame(maxWidth: .infinity).frame(height: 82).clipped()
+                .clipShape(.rect(cornerRadius: 10))
             }
-            Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 12) {
+                AvatarImage(url: displayedUser.avatar,
+                            initials: displayedUser.username ?? displayedUser.displayName ?? "F", size: 52)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(displayedUser.displayName ?? displayedUser.username ?? "FitTok member").font(.headline)
+                    if let username = displayedUser.username {
+                        Text("@\(username)").font(.subheadline).foregroundStyle(FitPalette.muted)
+                    }
+                    if let bio = displayedUser.bio, !bio.isEmpty {
+                        Text(bio).font(.caption).foregroundStyle(FitPalette.muted).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if !publicVideos.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(publicVideos) { video in
+                        MediaThumb(url: URL.fitTokMedia(video.thumbnail) ?? video.photos?.first?.url,
+                                   systemName: "play.fill", size: CGSize(width: 78, height: 54))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(.vertical, 4)
+        .task(id: user.username) {
+            guard let username = user.username else { return }
+            profile = try? await api.request("users/\(username)")
+        }
     }
 }
 
