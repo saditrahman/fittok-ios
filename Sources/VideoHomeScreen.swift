@@ -65,7 +65,7 @@ struct VideoHomeScreen: View {
             }
         }
         .fullScreenCover(isPresented: $showSearch) {
-            NavigationStack { UniversalSearchScreen(api: api) }
+            NavigationStack { UniversalSearchScreen(api: api, initialQuery: query) }
         }
     }
 
@@ -112,6 +112,7 @@ struct VideoHomeScreen: View {
 
 struct UniversalSearchScreen: View {
     let api: API
+    let initialQuery: String
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var users: [User] = []
@@ -119,6 +120,12 @@ struct UniversalSearchScreen: View {
     @State private var recipes: [RecipeEntry] = []
     @State private var loading = false
     @State private var error: String?
+
+    init(api: API, initialQuery: String = "") {
+        self.api = api
+        self.initialQuery = initialQuery
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         List {
@@ -167,6 +174,11 @@ struct UniversalSearchScreen: View {
         .searchable(text: $query, prompt: "People, videos, or recipes")
         .onSubmit(of: .search) { Task { await search() } }
         .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
+        .task {
+            if !initialQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                await search()
+            }
+        }
     }
 
     private func search() async {
@@ -197,8 +209,7 @@ private struct SearchPersonRow: View {
                 if let username = user.username { Text("@\(username)").font(.subheadline).foregroundStyle(FitPalette.muted) }
                 if let bio = user.bio, !bio.isEmpty { Text(bio).font(.caption).foregroundStyle(FitPalette.muted).lineLimit(2) }
             }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(FitPalette.muted)
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
     }
