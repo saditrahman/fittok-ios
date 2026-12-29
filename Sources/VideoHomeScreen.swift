@@ -128,8 +128,10 @@ struct UniversalSearchScreen: View {
                 Section("People") {
                     ForEach(users, id: \._id) { user in
                         if let username = user.username {
-                            NavigationLink(user.displayName ?? "@\(username)") {
+                            NavigationLink {
                                 PublicProfile(api: api, username: username)
+                            } label: {
+                                SearchPersonRow(user: user)
                             }
                         }
                     }
@@ -138,8 +140,10 @@ struct UniversalSearchScreen: View {
             if !videos.isEmpty {
                 Section("Videos") {
                     ForEach(videos) { video in
-                        NavigationLink(video.title ?? "FitTok video") {
+                        NavigationLink {
                             PostDetail(api: api, video: video, url: URL.fitTokMedia(video.videoUrl))
+                        } label: {
+                            SearchVideoRow(video: video)
                         }
                     }
                 }
@@ -147,8 +151,10 @@ struct UniversalSearchScreen: View {
             if !recipes.isEmpty {
                 Section("Recipes") {
                     ForEach(recipes) { recipe in
-                        NavigationLink(recipe.title) {
+                        NavigationLink {
                             RecipeDetails(api: api, recipe: recipe, refresh: {})
+                        } label: {
+                            SearchRecipeRow(recipe: recipe)
                         }
                     }
                 }
@@ -171,11 +177,112 @@ struct UniversalSearchScreen: View {
         do {
             async let people: [User] = api.request("users/search", query: [.init(name: "q", value: term)])
             async let foundVideos: [Video] = api.request("videos/search", query: [.init(name: "q", value: term)])
-            async let page: RecipePage = api.request("recipes/feed")
+            async let page: RecipePage = api.request("recipes/feed", query: [.init(name: "search", value: term)])
             let (peopleResult, videoResult, recipePage) = try await (people, foundVideos, page)
             users = peopleResult
             videos = videoResult.filter { URL.fitTokMedia($0.videoUrl) != nil || $0.photos?.isEmpty == false }
-            recipes = recipePage.recipes.filter { $0.title.localizedCaseInsensitiveContains(term) }
+            recipes = recipePage.recipes
         } catch let requestError { error = requestError.localizedDescription }
+    }
+}
+
+private struct SearchPersonRow: View {
+    let user: User
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AvatarImage(url: user.avatar, initials: user.username ?? user.displayName ?? "F", size: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(user.displayName ?? user.username ?? "FitTok member").font(.headline)
+                if let username = user.username { Text("@\(username)").font(.subheadline).foregroundStyle(FitPalette.muted) }
+                if let bio = user.bio, !bio.isEmpty { Text(bio).font(.caption).foregroundStyle(FitPalette.muted).lineLimit(2) }
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(FitPalette.muted)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct SearchVideoRow: View {
+    let video: Video
+
+    private var preview: URL? {
+        URL.fitTokMedia(video.thumbnail) ?? video.photos?.first?.url
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            MediaThumb(url: preview, systemName: "play.fill", size: CGSize(width: 82, height: 62))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.title ?? "FitTok video").font(.headline).lineLimit(2)
+                if let author = video.author {
+                    Text("@\(author.username ?? author.displayName ?? "member")")
+                        .font(.subheadline).foregroundStyle(FitPalette.muted)
+                }
+                if let description = video.description, !description.isEmpty {
+                    Text(description).font(.caption).foregroundStyle(FitPalette.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct SearchRecipeRow: View {
+    let recipe: RecipeEntry
+
+    var body: some View {
+        HStack(spacing: 12) {
+            MediaThumb(url: recipe.image, systemName: "fork.knife", size: CGSize(width: 82, height: 62))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.title).font(.headline).lineLimit(2)
+                if let author = recipe.author {
+                    Text("by \(author.displayName ?? author.username ?? "FitTok member")")
+                        .font(.subheadline).foregroundStyle(FitPalette.muted)
+                }
+                if let calories = recipe.calories { Text("\(calories.formatted()) kcal").font(.caption).foregroundStyle(FitPalette.muted) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct MediaThumb: View {
+    let url: URL?
+    let systemName: String
+    let size: CGSize
+
+    var body: some View {
+        AsyncImage(url: url) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Image(systemName: systemName).foregroundStyle(FitPalette.muted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(FitPalette.mint)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(.rect(cornerRadius: 10))
+    }
+}
+
+private struct AvatarImage: View {
+    let url: URL?
+    let initials: String
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: url) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Text(String(initials.prefix(1)).uppercased())
+                .font(.headline.bold()).foregroundStyle(FitPalette.ink)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(FitPalette.mint)
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 }

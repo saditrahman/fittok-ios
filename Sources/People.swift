@@ -63,10 +63,26 @@ struct PublicProfile: View {
     var body: some View {
         List {
             if let profile {
+                HStack(spacing: 14) {
+                    AsyncImage(url: profile.user.avatar) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Text(String((profile.user.username ?? username).prefix(1)).uppercased())
+                            .font(.title2.bold()).foregroundStyle(FitPalette.ink)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(FitPalette.mint)
+                    }
+                    .frame(width: 72, height: 72).clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(profile.user.displayName ?? username).font(.title2.bold())
+                        Text("@\(username)").font(.subheadline).foregroundStyle(FitPalette.muted)
+                        Text("\(profile.user.followers?.count ?? 0) followers · \(profile.videos.count) videos")
+                            .font(.caption).foregroundStyle(FitPalette.muted)
+                    }
+                }
                 if let cover = profile.user.coverPhoto, cover.scheme == "https" {
                     AsyncImage(url: cover) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(maxHeight: 150)
                 }
-                Text(profile.user.displayName ?? username).font(.title2.bold())
                 if let bio = profile.user.bio, !bio.isEmpty { Text(bio) }
                 if let id = profile.user._id {
                     NavigationLink("Followers and following") { ConnectionsScreen(api: api, id: id) }
