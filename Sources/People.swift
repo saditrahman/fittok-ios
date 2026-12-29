@@ -60,6 +60,11 @@ struct PublicProfile: View {
     @State private var reason = ""
     @State private var status: String?
 
+    private var isOwnProfile: Bool {
+        guard let profileID = profile?.user._id, let accountID = live.account else { return false }
+        return profileID.caseInsensitiveCompare(accountID) == .orderedSame
+    }
+
     var body: some View {
         List {
             if let profile {
@@ -100,7 +105,7 @@ struct PublicProfile: View {
                         }
                     }
                 }
-                if !workouts.isEmpty {
+                if isOwnProfile && !workouts.isEmpty {
                     Section("Workouts") {
                         ForEach(workouts) { workout in
                             LabeledContent(workout.type?.capitalized ?? "Workout",
@@ -135,8 +140,12 @@ struct PublicProfile: View {
                 let value: ProfileResult = try await api.request("users/\(username)")
                 profile = value
                 following = live.account.map { value.user.followers?.contains($0) == true } ?? false
-                let history: WorkoutHistory? = try? await api.request("workouts/public/\(username)")
-                workouts = history?.sessions ?? []
+                if value.user._id?.caseInsensitiveCompare(live.account ?? "") == .orderedSame {
+                    let history: WorkoutHistory? = try? await api.request("workouts/public/\(username)")
+                    workouts = history?.sessions ?? []
+                } else {
+                    workouts = []
+                }
             } catch { status = error.localizedDescription }
         }
     }
