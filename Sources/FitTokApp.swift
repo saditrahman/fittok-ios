@@ -508,6 +508,7 @@ struct FeedScreen: View {
                     }
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
+                    .accessibilityIdentifier("feed-video-search")
                 }
                 .padding(.top, 6)
                 if error != nil || posts.isEmpty {
@@ -539,7 +540,7 @@ struct FeedScreen: View {
         .task(id: revision) { await load() }
         .task(id: api.token) { await loadViewer() }
         .refreshable { await load() }
-        .sheet(item: $presentedRoute) { route in
+        .fullScreenCover(item: $presentedRoute) { route in
             NavigationStack {
                 routeScreen(route)
             }
@@ -562,6 +563,7 @@ struct FeedScreen: View {
                 }
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
+                .accessibilityIdentifier("home-shortcut-\(destination.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))")
             }
         }
     }
