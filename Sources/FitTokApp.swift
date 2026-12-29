@@ -543,6 +543,14 @@ struct FeedScreen: View {
         .fullScreenCover(item: $presentedRoute) { route in
             NavigationStack {
                 routeScreen(route)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close", systemImage: "xmark") {
+                                presentedRoute = nil
+                            }
+                            .accessibilityIdentifier("home-route-close")
+                        }
+                    }
             }
         }
     }
